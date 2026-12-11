@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>NusaLedger — Hybrid Web3 POS, Micro-Credit & P2P Auction</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://sdk.minepi.com/pi-sdk.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body { -webkit-tap-highlight-color: transparent; font-family: system-ui, -apple-system, sans-serif; }
+    .safe-bottom { padding-bottom: calc(4.75rem + env(safe-area-inset-bottom)); }
+    .hide-scrollbar::-webkit-scrollbar { display: none; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased selection:bg-amber-200">
+
+  <!-- Top App Bar -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3 flex items-center justify-between">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-900 to-purple-800 flex items-center justify-center text-amber-400 font-bold shadow-sm">
+        NL
+      </div>
+      <div>
+        <h1 class="text-base font-bold text-slate-900 leading-tight">NusaLedger</h1>
+        <p id="envBadge" class="text-[11px] font-medium text-emerald-600">Pi Mainnet / Sandbox Ready</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <button id="langToggle" onclick="toggleLang()" class="px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-200 bg-slate-100 text-slate-700 hover:bg-slate-200">
+        EN / ID
+      </button>
+      <button id="authBtn" onclick="connectPi()" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-900 text-white shadow-sm active:scale-95 transition">
+        Connect Pi
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="max-w-lg mx-auto px-4 pt-4 safe-bottom">
+
+    <!-- TAB 1: DASHBOARD -->
+    <section id="tab-dashboard" class="space-y-4">
+      <div class="bg-gradient-to-br from-indigo-950 via-indigo-900 to-purple-900 rounded-2xl p-5 text-white shadow-md">
+        <div class="flex justify-between items-start">
+          <div>
+            <p data-i18n="dash_welcome" class="text-xs text-indigo-200">Total On-Chain Pi Volume</p>
+            <h2 class="text-2xl font-extrabold mt-0.5 tracking-tight"><span id="statPiVolume">0.00</span> <span class="text-amber-400 text-base font-bold">π</span></h2>
+          </div>
+          <button onclick="syncToCloud()" id="syncBtn" class="flex items-center gap-1.5 bg-white/15 hover:bg-white/25 text-white text-xs font-semibold px-3 py-1.5 rounded-xl backdrop-blur transition">
+            <span>☁️</span>
+            <span data-i18n="btn_sync">Sync Cloud</span>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 mt-5 pt-4 border-t border-white/15">
+          <div>
+            <p data-i18n="stat_manual" class="text-[11px] text-indigo-200">Off-Chain Ledger</p>
+            <p id="statManualCount" class="text-sm font-bold mt-0.5">0 Records</p>
+          </div>
+          <div>
+            <p data-i18n="stat_credit" class="text-[11px] text-indigo-200">Active Micro-Credit</p>
+            <p id="statActiveCredit" class="text-sm font-bold text-amber-300 mt-0.5">0.00 π</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sync Status & Local-First Indicator -->
+      <div class="bg-white rounded-xl p-3.5 border border-slate-200 flex items-center justify-between text-xs">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+          <span class="text-slate-600 font-medium" id="syncStatusText">Local-First Storage Active (0 pending)</span>
+        </div>
+        <span class="text-[11px] text-slate-400" id="lastSyncTime">Never</span>
+      </div>
+
+      <!-- Recent Activity -->
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+        <div class="flex justify-between items-center mb-3">
+          <h3 data-i18n="recent_tx" class="text-sm font-bold text-slate-800">Recent Ledger Activity</h3>
+          <button onclick="switchTab('pos')" class="text-xs font-semibold text-indigo-700">+ New Entry</button>
+        </div>
+        <div id="recentTxList" class="space-y-2.5 text-xs text-slate-500">
+          <p class="text-center py-4">No transactions recorded yet.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: HYBRID POS (KASIR) -->
+    <section id="tab-pos" class="hidden space-y-4">
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+        <h2 data-i18n="pos_title" class="text-base font-bold text-slate-900">Hybrid Point of Sale</h2>
+        <p data-i18n="pos_sub" class="text-xs text-slate-500">Accept Pi Network on-chain payments (0.5% service fee) or log offline manual merchant records.</p>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Customer / Buyer Name</label>
+          <input id="posCustomer" type="text" placeholder="e.g. Budi / @pioneer123" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Item / Product Description</label>
+          <input id="posItem" type="text" placeholder="e.g. Premium Rice 5kg / Craft Carving" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Amount (Pi π)</label>
+            <input id="posAmount" type="number" step="0.01" min="0.01" placeholder="10.00" oninput="updatePosFeePreview()" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">0.5% App Fee</label>
+            <input id="posFeePreview" type="text" readonly value="0.0000 π" class="w-full px-3 py-2 text-sm rounded-xl bg-slate-100 border border-slate-200 text-slate-600 font-mono" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Manual Ledger Note (Optional for Off-Chain Record)</label>
+          <input id="posManualNote" type="text" placeholder="e.g. Direct physical counter handover" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5 pt-2">
+          <button onclick="processPosPiPayment()" class="py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs shadow-sm active:scale-95 transition">
+            ⚡ Pay with Pi (On-Chain)
+          </button>
+          <button onclick="recordManualPos()" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-semibold text-xs shadow-sm active:scale-95 transition">
+            📒 Save Off-Chain Log
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: MICRO-CREDIT & INSTALLMENTS (PIUTANG) -->
+    <section id="tab-credit" class="hidden space-y-4">
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+        <h2 class="text-base font-bold text-slate-900">Micro-Credit & Installment Cards</h2>
+        <p class="text-xs text-slate-500">Track daily or weekly productive micro-enterprise installments locally and sync on demand.</p>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <input id="credName" type="text" placeholder="Member Name" class="px-3 py-2 text-xs rounded-xl border border-slate-300 outline-none" />
+          <input id="credBiz" type="text" placeholder="Business (e.g. Warung)" class="px-3 py-2 text-xs rounded-xl border border-slate-300 outline-none" />
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <input id="credPrincipal" type="number" step="0.1" placeholder="Total (π)" class="px-3 py-2 text-xs rounded-xl border border-slate-300 outline-none" />
+          <input id="credTenor" type="number" min="1" placeholder="Tenor (x)" class="px-3 py-2 text-xs rounded-xl border border-slate-300 outline-none" />
+          <select id="credFreq" class="px-2 py-2 text-xs rounded-xl border border-slate-300 bg-white outline-none">
+            <option value="DAILY">Daily</option>
+            <option value="WEEKLY">Weekly</option>
+          </select>
+        </div>
+        <button onclick="addInstallmentCard()" class="w-full py-2.5 rounded-xl bg-indigo-900 text-white text-xs font-bold shadow-sm active:scale-95 transition">
+          + Create Installment Card
+        </button>
+      </div>
+
+      <div id="installmentList" class="space-y-3"></div>
+    </section>
+
+    <!-- TAB 4: P2P AUCTION (LELANG MANDIRI) -->
+    <section id="tab-auction" class="hidden space-y-4">
+      <!-- Sub-toggle Create vs Live Board -->
+      <div class="flex bg-slate-200/80 p-1 rounded-xl text-xs font-bold">
+        <button id="subAucBoardBtn" onclick="toggleAuctionView('board')" class="flex-1 py-2 rounded-lg bg-white text-indigo-900 shadow-sm">Live P2P Auctions</button>
+        <button id="subAucCreateBtn" onclick="toggleAuctionView('create')" class="flex-1 py-2 rounded-lg text-slate-600">+ List Auction (3.14 π)</button>
+      </div>
+
+      <!-- P2P Disclaimer Banner -->
+      <div class="bg-amber-50 border border-amber-300 rounded-xl p-3 text-[11px] text-amber-900 leading-relaxed">
+        <strong>P2P Auction Notice:</strong> All auctions are strictly Peer-to-Peer between users. NusaLedger only provides the auction room and winner receipt verification. Final payment settlement and physical/NFT delivery are arranged directly with the seller's Pi handle.
+      </div>
+
+      <!-- Live Auctions List -->
+      <div id="auctionBoardView" class="space-y-3">
+        <div class="flex justify-between items-center">
+          <h3 class="text-sm font-bold text-slate-800">Active & Completed Lots</h3>
+          <button onclick="loadPublicAuctions()" class="text-xs font-semibold text-indigo-700">↻ Refresh</button>
+        </div>
+        <div id="auctionFeed" class="space-y-4">
+          <p class="text-xs text-slate-500 text-center py-6">Loading P2P auctions...</p>
+        </div>
+      </div>
+
+      <!-- Create Auction Form -->
+      <div id="auctionCreateView" class="hidden bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+        <h3 class="text-sm font-bold text-slate-900">Create P2P Auction Listing</h3>
+        <p class="text-xs text-slate-500">Listing fee: <strong>3.14 π</strong>. Media is automatically compressed in your browser (&lt;150 KB) before upload.</p>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Item Photo / Screenshot or Short Video</label>
+          <input id="aucMediaInput" type="file" accept="image/*,video/mp4,video/webm" onchange="handleMediaCompress(event)" class="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700" />
+          <p id="compressStatus" class="text-[11px] text-emerald-600 mt-1 hidden"></p>
+          <img id="mediaPreviewImg" class="hidden mt-2 max-h-40 rounded-xl border border-slate-200 object-cover" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Category</label>
+            <select id="aucCategory" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white">
+              <option value="PHYSICAL">Physical Goods</option>
+              <option value="NFT_DIGITAL">Digital Asset / NFT</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Duration (Hours)</label>
+            <select id="aucDuration" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white">
+              <option value="1">1 Hour</option>
+              <option value="6">6 Hours</option>
+              <option value="24" selected>24 Hours</option>
+              <option value="72">72 Hours</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Item Title</label>
+          <input id="aucTitle" type="text" placeholder="e.g. Jepara Teak Relief Carving / Limited NFT #12" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Detailed Description & Delivery Terms</label>
+          <textarea id="aucDesc" rows="2" placeholder="Condition, dimensions, or NFT contract details..." class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300"></textarea>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-700 mb-1">Start Price (π)</label>
+            <input id="aucStartPrice" type="number" step="0.1" value="5" class="w-full px-2.5 py-2 text-xs rounded-xl border border-slate-300" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-700 mb-1">Min Bid Step (π)</label>
+            <input id="aucStepPrice" type="number" step="0.1" value="0.5" class="w-full px-2.5 py-2 text-xs rounded-xl border border-slate-300" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-700 mb-1">Pi Contact</label>
+            <input id="aucContact" type="text" placeholder="@username" class="w-full px-2.5 py-2 text-xs rounded-xl border border-slate-300" />
+          </div>
+        </div>
+
+        <!-- Mandatory P2P Terms Checkbox -->
+        <label class="flex items-start gap-2 pt-1 cursor-pointer">
+          <input id="aucAgreeTerms" type="checkbox" class="mt-0.5 rounded text-indigo-900" />
+          <span class="text-[11px] text-slate-600 leading-snug">
+            I agree that this auction is strictly <strong>Peer-to-Peer (P2P)</strong>. NusaLedger only hosts the listing and winner receipt; final payment and item/NFT handover are conducted directly between seller and winner.
+          </span>
+        </label>
+
+        <button onclick="publishAuctionWithPi()" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs shadow-sm active:scale-95 transition">
+          Pay 3.14 π & Publish Auction
+        </button>
+      </div>
+    </section>
+
+    <!-- TAB 5: INFO, COMPLIANCE & ACCOUNT -->
+    <section id="tab-info" class="hidden space-y-4">
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+        <h2 class="text-base font-bold text-slate-900">Account & Network Mode</h2>
+        <div class="text-xs space-y-1.5 text-slate-600">
+          <p><strong>Connected Pioneer:</strong> <span id="infoUsername">Not connected</span></p>
+          <p><strong>Pi UID:</strong> <span id="infoUid" class="font-mono text-[11px]">-</span></p>
+        </div>
+
+        <div class="pt-2 border-t border-slate-100 flex items-center justify-between">
+          <div>
+            <p class="text-xs font-bold text-slate-800">Sandbox / Testnet Mode</p>
+            <p class="text-[11px] text-slate-500">Toggle off for Pi Mainnet production</p>
+          </div>
+          <input id="sandboxToggle" type="checkbox" checked onchange="toggleSandboxMode()" class="w-4 h-4 accent-indigo-900" />
+        </div>
+      </div>
+
+      <!-- Mainnet Required Legal Links -->
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
+        <h3 class="text-sm font-bold text-slate-900">Mainnet Compliance & Legal</h3>
+        <a href="./privacy.html" class="flex items-center justify-between p-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-800">
+          <span>🔒 Privacy Policy (Kebijakan Privasi)</span>
+          <span>→</span>
+        </a>
+        <a href="./terms.html" class="flex items-center justify-between p-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-800">
+          <span>📜 Terms of Service & P2P Rules</span>
+          <span>→</span>
+        </a>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Winner Receipt Modal -->
+  <div id="receiptModal" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-xl">
+      <div class="flex justify-between items-center border-b border-slate-100 pb-2">
+        <h3 class="text-sm font-extrabold text-slate-900">🏆 Official P2P Auction Winner Receipt</h3>
+        <button onclick="closeReceiptModal()" class="text-slate-400 hover:text-slate-700 text-lg font-bold">×</button>
+      </div>
+      <div id="receiptContent" class="text-xs space-y-1.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200 font-mono"></div>
+      <canvas id="receiptCanvas" width="800" height="520" class="hidden"></canvas>
+      <div id="receiptActionArea" class="space-y-2"></div>
+    </div>
+  </div>
+
+  <!-- Bottom Navigation Bar (Mobile-First) -->
+  <nav class="fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 px-2 py-1.5 shadow-lg">
+    <div class="max-w-lg mx-auto grid grid-cols-5 gap-1 text-center">
+      <button onclick="switchTab('dashboard')" id="nav-dashboard" class="nav-item flex flex-col items-center py-1 rounded-xl text-indigo-900 font-bold">
+        <span class="text-lg">📊</span>
+        <span class="text-[10px] mt-0.5">Dashboard</span>
+      </button>
+      <button onclick="switchTab('pos')" id="nav-pos" class="nav-item flex flex-col items-center py-1 rounded-xl text-slate-500 font-medium">
+        <span class="text-lg">🧾</span>
+        <span class="text-[10px] mt-0.5">POS</span>
+      </button>
+      <button onclick="switchTab('credit')" id="nav-credit" class="nav-item flex flex-col items-center py-1 rounded-xl text-slate-500 font-medium">
+        <span class="text-lg">💳</span>
+        <span class="text-[10px] mt-0.5">Credit</span>
+      </button>
+      <button onclick="switchTab('auction')" id="nav-auction" class="nav-item flex flex-col items-center py-1 rounded-xl text-slate-500 font-medium">
+        <span class="text-lg">🔨</span>
+        <span class="text-[10px] mt-0.5">Auction</span>
+      </button>
+      <button onclick="switchTab('info')" id="nav-info" class="nav-item flex flex-col items-center py-1 rounded-xl text-slate-500 font-medium">
+        <span class="text-lg">⚙️</span>
+        <span class="text-[10px] mt-0.5">Info</span>
+      </button>
+    </div>
+  </nav>
+
+  <script src="./app.js"></script>
+</body>
+</html>
