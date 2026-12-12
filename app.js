@@ -627,8 +627,8 @@ function openWinnerReceiptModal(auc) {
   const actions = document.getElementById('receiptActionArea');
 
   const winnerName = auc.highest_bidder_username ? `@${auc.highest_bidder_username}` : 'No Winner';
-  const pinetShareUrl = `https://nusa-ledger.pinet.com/?auction_receipt=${auc.id}`;
-
+  const pinetShareUrl = `https://nusaledger6935.pinet.com/?auction_receipt=${auc.id}`;
+  
   content.innerHTML = `
     <p><strong>AUCTION ID:</strong> ${auc.id.slice(0, 8).toUpperCase()}</p>
     <p><strong>ITEM:</strong> ${auc.title}</p>
