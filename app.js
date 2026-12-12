@@ -230,9 +230,18 @@ function recordManualPos() {
   switchTab('dashboard');
 }
 
-function executePiPayment({ amount, memo, metadata, onSuccess }) {
-  if (!window.Pi) return alert('Pi SDK not detected.');
-  if (!currentUser) return alert('Please click "Connect Pi" first.');
+async function executePiPayment({ amount, memo, metadata, onSuccess }) {
+  if (!window.Pi) return alert('Pi SDK not detected. Please open in Pi Browser.');
+
+  try {
+    // Selalu pastikan sesi Pi SDK aktif di sesi browser saat ini sebelum memanggil createPayment
+    const auth = await window.Pi.authenticate(['username', 'payments'], onIncompletePaymentFound);
+    currentUser = { uid: auth.user.uid, username: auth.user.username };
+    localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(currentUser));
+    updateUserUI();
+  } catch (authErr) {
+    return alert('Please authorize Pi session first: ' + authErr.message);
+  }
 
   window.Pi.createPayment(
     { amount, memo, metadata },
