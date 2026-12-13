@@ -1,0 +1,8 @@
+{
+  "name": "nusaledger-backend",
+  "version": "2.0.0",
+  "type": "module",
+  "dependencies": {
+    "@stellar/stellar-sdk": "^12.3.0"
+  }
+}
