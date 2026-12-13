@@ -2,7 +2,7 @@ import * as StellarSdk from '@stellar/stellar-sdk';
 import * as bip39 from 'bip39';
 import { derivePath } from 'ed25519-hd-key';
 
-// Derive Stellar/Pi Ed25519 Keypair from 24-word BIP39 Mnemonic (Pi Network derivation path m/44'/314159'/0')
+// Derive Stellar/Pi Ed25519 Keypair from 24-word BIP39 Mnemonic (Pi Network path m/44'/314159'/0')
 async function derivePiKeypair(mnemonic) {
   const seed = await bip39.mnemonicToSeed(mnemonic.trim().toLowerCase());
   const derived = derivePath("m/44'/314159'/0'", seed.toString('hex'));
@@ -42,16 +42,26 @@ export default async function handler(req, res) {
     });
 
     const paymentData = await createRes.json();
+    let activePayment = null;
+
     if (!createRes.ok) {
-      return res.status(createRes.status).json({
-        error: `Pi API (${createRes.status}): ${JSON.stringify(paymentData)}`,
-        details: paymentData
-      });
+      // If there is an incomplete/ongoing A2U payment, resume & complete it automatically!
+      if (paymentData.error === 'ongoing_payment_found' && paymentData.payment) {
+        activePayment = paymentData.payment;
+      } else {
+        return res.status(createRes.status).json({
+          error: `Pi API (${createRes.status}): ${JSON.stringify(paymentData)}`,
+          details: paymentData
+        });
+      }
+    } else {
+      activePayment = paymentData;
     }
 
-    const paymentId = paymentData.identifier;
-    const recipientAddress = paymentData.to_address;
-    const networkPassphrase = paymentData.network || 'Pi Testnet';
+    const paymentId = activePayment.identifier;
+    const recipientAddress = activePayment.to_address;
+    const payoutAmount = Number(activePayment.amount || amount).toFixed(7);
+    const networkPassphrase = activePayment.network || 'Pi Testnet';
     const horizonUrl =
       networkPassphrase === 'Pi Network'
         ? 'https://api.mainnet.minepi.com'
@@ -71,7 +81,7 @@ export default async function handler(req, res) {
         StellarSdk.Operation.payment({
           destination: recipientAddress,
           asset: StellarSdk.Asset.native(),
-          amount: Number(amount).toFixed(7)
+          amount: payoutAmount
         })
       )
       .setTimeout(60)
