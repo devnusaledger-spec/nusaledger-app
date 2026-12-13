@@ -115,13 +115,21 @@
         <button id="subPosWalletBtn" onclick="togglePosView('wallet')" class="flex-1 py-2 rounded-lg text-slate-600">👛 Sub-Wallet</button>
       </div>
 
-      <!-- Camera Barcode Reader Box (Hidden until activated) -->
-      <div id="barcodeScannerBox" class="hidden bg-slate-900 rounded-2xl p-3 text-white space-y-2">
-        <div class="flex justify-between items-center text-xs">
-          <span id="scannerModeLabel" class="font-bold text-amber-400">📷 Scanning Barcode...</span>
-          <button onclick="stopBarcodeScanner()" class="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold text-[11px]">Close Camera</button>
+    <!-- Camera Barcode Reader Box (Smart Anti-Blur + Torch + Manual Fallback) -->
+      <div id="barcodeScannerBox" class="hidden bg-slate-900 rounded-2xl p-3 text-white space-y-2.5 shadow-lg">
+        <div class="flex justify-between items-center text-xs gap-1.5">
+          <span id="scannerModeLabel" class="font-bold text-amber-400 truncate">📷 Scanning Barcode...</span>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button id="torchToggleBtn" onclick="toggleScannerTorch()" class="px-2 py-1 rounded-lg bg-slate-700 text-amber-300 font-bold text-[11px]">🔦 Flash</button>
+            <button onclick="stopBarcodeScanner()" class="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold text-[11px]">Close</button>
+          </div>
         </div>
-        <div id="qr-reader" class="w-full rounded-xl overflow-hidden"></div>
+        <div id="qr-reader" class="w-full rounded-xl overflow-hidden bg-black"></div>
+        <!-- Manual Barcode Input Fallback (When Packaging is Crumpled/Damaged) -->
+        <div class="flex gap-1.5 pt-1">
+          <input id="manualBarcodeInput" type="text" placeholder="Damaged barcode? Type digits here..." class="flex-1 px-2.5 py-1.5 text-xs rounded-lg bg-slate-800 border border-slate-600 text-white font-mono" />
+          <button onclick="submitManualBarcodeFallback()" class="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-extrabold text-xs">OK</button>
+        </div>
       </div>
 
       <!-- VIEW 1: SMART CASHIER (SCAN & CART) -->
