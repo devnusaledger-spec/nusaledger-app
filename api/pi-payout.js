@@ -34,14 +34,11 @@ async function resolveActiveAppKeypair(seedInput, server) {
       const acc = await server.loadAccount(kp.publicKey());
       return { keypair: kp, account: acc };
     } catch (e) {
-      // Continue checking next derivation index
+      // Try next derivation index
     }
   }
 
-  const testedList = candidates.slice(0, 3).map(c => c.publicKey().slice(0, 10) + '...').join(', ');
-  throw new Error(
-    `Could not match active App Wallet (GCGJD...YLZP2) from PI_WALLET_SEED (checked: ${testedList}). Ensure PI_WALLET_SEED in Vercel is the 24-word passphrase for wallet GCGJD...YLZP2.`
-  );
+  throw new Error('Could not find active App Wallet on Pi Horizon from PI_WALLET_SEED.');
 }
 
 export default async function handler(req, res) {
@@ -60,7 +57,7 @@ export default async function handler(req, res) {
 
   try {
     // 1. Create or Resume A2U Payment on Pi Platform API
-    const createRes = await fetch('https://api.minepi.com/v2/payments', {
+    let createRes = await fetch('https://api.minepi.com/v2/payments', {
       method: 'POST',
       headers: {
         Authorization: `Key ${PI_API_KEY}`,
@@ -76,7 +73,7 @@ export default async function handler(req, res) {
       })
     });
 
-    const paymentData = await createRes.json();
+    let paymentData = await createRes.json();
     let activePayment = null;
 
     if (!createRes.ok) {
@@ -108,8 +105,20 @@ export default async function handler(req, res) {
       server
     );
 
+    // Prevent self-transfer error if App Wallet == Recipient Wallet
+    if (appKeypair.publicKey() === recipientAddress) {
+      await fetch(`https://api.minepi.com/v2/payments/${paymentId}/cancel`, {
+        method: 'POST',
+        headers: { Authorization: `Key ${PI_API_KEY}` }
+      }).catch(() => {});
+      return res.status(400).json({
+        error: `App Wallet (${appKeypair.publicKey().slice(0, 8)}...) is identical to your personal recipient wallet. In Pi Network, App Wallet and Pioneer Recipient Wallet must be two different addresses.`
+      });
+    }
+
+    const baseFee = await server.fetchBaseFee();
     const tx = new StellarSdk.TransactionBuilder(sourceAccount, {
-      fee: StellarSdk.BASE_FEE,
+      fee: Math.max(Number(baseFee), 100000).toString(),
       networkPassphrase
     })
       .addMemo(StellarSdk.Memo.text(paymentId))
@@ -120,12 +129,26 @@ export default async function handler(req, res) {
           amount: payoutAmount
         })
       )
-      .setTimeout(60)
+      .setTimeout(180)
       .build();
 
     tx.sign(appKeypair);
-    const submitResult = await server.submitTransaction(tx);
-    const txid = submitResult.hash;
+
+    let txid = '';
+    try {
+      const submitResult = await server.submitTransaction(tx);
+      txid = submitResult.hash;
+    } catch (horizonErr) {
+      const resultCodes = horizonErr?.response?.data?.extras?.result_codes || horizonErr.message;
+      // Cancel stuck payment so user is not blocked on next attempt
+      await fetch(`https://api.minepi.com/v2/payments/${paymentId}/cancel`, {
+        method: 'POST',
+        headers: { Authorization: `Key ${PI_API_KEY}` }
+      }).catch(() => {});
+      return res.status(400).json({
+        error: `Horizon (${networkPassphrase}) rejected tx: ${JSON.stringify(resultCodes)} | From: ${appKeypair.publicKey().slice(0, 8)}... -> To: ${recipientAddress.slice(0, 8)}...`
+      });
+    }
 
     // 3. Complete A2U Payment on Pi Platform API
     const completeRes = await fetch(`https://api.minepi.com/v2/payments/${paymentId}/complete`, {
