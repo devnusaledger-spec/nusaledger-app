@@ -201,48 +201,275 @@ async function syncToCloud() {
 }
 
 // ==========================================
-// 4. HYBRID POS MODULE (PI ON-CHAIN + MANUAL)
+// 4. SMART MINIMARKET POS, BARCODE SCANNER, PQC SEAL, SUB-WALLET & ACCESSIBILITY
 // ==========================================
-function updatePosFeePreview() {
-  const amt = parseFloat(document.getElementById('posAmount').value) || 0;
-  const fee = amt * 0.005; // 0.5% developer micro-fee
-  document.getElementById('posFeePreview').value = `${fee.toFixed(4)} π`;
+function toggleAccessibilityMode() {
+  isA11yActive = !isA11yActive;
+  document.body.classList.toggle('hc-mode', isA11yActive);
+  if (navigator.vibrate) navigator.vibrate(isA11yActive ? [80, 40, 80] : 50);
+  speakAccessible(
+    isA11yActive
+      ? 'High contrast and voice assistant mode enabled.'
+      : 'Standard visual mode restored.'
+  );
 }
 
-function recordManualPos() {
-  const customer = document.getElementById('posCustomer').value.trim();
-  const item = document.getElementById('posItem').value.trim();
-  const amount = parseFloat(document.getElementById('posAmount').value) || 0;
-  const note = document.getElementById('posManualNote').value.trim();
+function startVoiceCommand() {
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRec) return alert('Voice recognition is not supported on this browser.');
 
-  if (!customer || !item) return alert('Customer name and item description are required.');
+  const rec = new SpeechRec();
+  rec.lang = currentLang === 'id' ? 'id-ID' : 'en-US';
+  speakAccessible('Listening for command.');
 
-  const txs = getLocalList(STORAGE_KEYS.TX);
-  txs.unshift({
-    id: 'TX-' + Date.now(),
-    customer_name: customer,
-    item_summary: item,
-    amount_pi: amount,
-    fee_pi: 0,
-    offchain_note: note || 'Off-chain manual ledger entry',
-    payment_method: 'MANUAL_RECORD',
-    status: 'COMPLETED',
-    created_at: new Date().toISOString(),
-    synced: false
+  rec.onresult = (event) => {
+    const cmd = event.results[0][0].transcript.toLowerCase();
+    if (cmd.includes('scan') || cmd.includes('pindai')) {
+      switchTab('pos');
+      startBarcodeScanner('CART');
+    } else if (cmd.includes('total') || cmd.includes('jumlah')) {
+      const sub = posCart.reduce((acc, i) => acc + i.price_pi * i.qty, 0);
+      speakAccessible(`Current cart total is ${sub.toFixed(2)} Pi.`);
+    } else if (cmd.includes('bayar') || cmd.includes('pay')) {
+      checkoutCartWithPi();
+    } else if (cmd.includes('lelang') || cmd.includes('auction')) {
+      switchTab('auction');
+      speakAccessible('Opened P2P Auction tab.');
+    } else if (cmd.includes('piutang') || cmd.includes('credit')) {
+      switchTab('credit');
+      speakAccessible('Opened Micro Credit tab.');
+    } else {
+      speakAccessible(`Command heard: ${cmd}`);
+    }
+  };
+  rec.start();
+}
+
+function playScannerBeep() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(1046.5, ctx.currentTime);
+    osc.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.12);
+    if (navigator.vibrate) navigator.vibrate(60);
+  } catch (e) {}
+}
+
+async function computePostQuantumSeal(payloadString) {
+  const prevHash = localStorage.getItem(STORAGE_KEYS.PQC_CHAIN) || 'GENESIS_NUSALEDGER_PQC_2026';
+  const enc = new TextEncoder().encode(`${prevHash}::${payloadString}`);
+  const digest = await crypto.subtle.digest('SHA-512', enc);
+  const hex = Array.from(new Uint8Array(digest))
+    .map(b => b.toString(16).padStart(2, '0'))
+    .join('')
+    .toUpperCase();
+  localStorage.setItem(STORAGE_KEYS.PQC_CHAIN, hex);
+  return { prevHash, pqcHash: hex };
+}
+
+function togglePosView(view) {
+  ['cashier', 'catalog', 'wallet'].forEach(v => {
+    document.getElementById(`pos${v.charAt(0).toUpperCase() + v.slice(1)}View`).classList.toggle('hidden', v !== view);
+    const btn = document.getElementById(`subPos${v.charAt(0).toUpperCase() + v.slice(1)}Btn`);
+    btn.className = v === view
+      ? 'flex-1 py-2 rounded-lg bg-white text-indigo-900 shadow-sm'
+      : 'flex-1 py-2 rounded-lg text-slate-600';
   });
+  if (view === 'catalog') renderProductCatalog();
+  if (view === 'wallet') updateSubWalletDisplay();
+}
 
-  saveLocalList(STORAGE_KEYS.TX, txs);
-  document.getElementById('posCustomer').value = '';
-  document.getElementById('posItem').value = '';
-  document.getElementById('posAmount').value = '';
-  switchTab('dashboard');
+function startBarcodeScanner(targetMode) {
+  if (!window.Html5Qrcode) return alert('Barcode scanner library still loading. Try again in a moment.');
+  const box = document.getElementById('barcodeScannerBox');
+  const label = document.getElementById('scannerModeLabel');
+  box.classList.remove('hidden');
+  label.innerText = targetMode === 'CATALOG' ? '📷 Scan Product Barcode for Catalog' : '📷 Scan Customer Item Barcode';
+
+  if (html5QrScanner) {
+    html5QrScanner.stop().catch(() => {});
+  }
+
+  html5QrScanner = new Html5Qrcode('qr-reader');
+  let lastScannedCode = '';
+  let lastScanTime = 0;
+
+  html5QrScanner
+    .start(
+      { facingMode: 'environment' },
+      { fps: 10, qrbox: { width: 240, height: 140 } },
+      (decodedText) => {
+        const now = Date.now();
+        if (decodedText === lastScannedCode && now - lastScanTime < 1800) return;
+        lastScannedCode = decodedText;
+        lastScanTime = now;
+        playScannerBeep();
+
+        if (targetMode === 'CATALOG') {
+          document.getElementById('catBarcode').value = decodedText;
+          speakAccessible(`Barcode ${decodedText} captured.`);
+          stopBarcodeScanner();
+        } else {
+          handleScannedBarcodeForCart(decodedText);
+        }
+      },
+      () => {}
+    )
+    .catch(err => {
+      alert('Camera access required for barcode scanning: ' + err);
+      box.classList.add('hidden');
+    });
+}
+
+function stopBarcodeScanner() {
+  if (html5QrScanner) {
+    html5QrScanner.stop().catch(() => {});
+    html5QrScanner = null;
+  }
+  document.getElementById('barcodeScannerBox').classList.add('hidden');
+}
+
+function saveProductToCatalog() {
+  const barcode = document.getElementById('catBarcode').value.trim();
+  const name = document.getElementById('catName').value.trim();
+  const cost = parseFloat(document.getElementById('catCost').value) || 0;
+  const price = parseFloat(document.getElementById('catPrice').value);
+
+  if (!barcode || !name || !price) return alert('Enter barcode, product name, and sell price.');
+
+  const products = getLocalList(STORAGE_KEYS.PRODUCTS);
+  const idx = products.findIndex(p => p.barcode === barcode);
+  const entry = {
+    id: 'PRD-' + barcode,
+    barcode,
+    name,
+    cost_pi: cost,
+    price_pi: price,
+    updated_at: new Date().toISOString()
+  };
+
+  if (idx >= 0) products[idx] = entry;
+  else products.unshift(entry);
+
+  saveLocalList(STORAGE_KEYS.PRODUCTS, products);
+  document.getElementById('catBarcode').value = '';
+  document.getElementById('catName').value = '';
+  document.getElementById('catCost').value = '';
+  document.getElementById('catPrice').value = '';
+  renderProductCatalog();
+  speakAccessible(`Saved ${name} at ${price} Pi.`);
+}
+
+function renderProductCatalog() {
+  const list = getLocalList(STORAGE_KEYS.PRODUCTS);
+  const el = document.getElementById('catalogList');
+  if (!list.length) {
+    el.innerHTML = '<p class="text-slate-400 text-center py-3">No barcode products saved yet.</p>';
+    return;
+  }
+  el.innerHTML = list
+    .map(
+      p => `
+    <div class="flex justify-between items-center p-2 rounded-xl bg-slate-50 border border-slate-100">
+      <div>
+        <p class="font-bold text-slate-800">${p.name}</p>
+        <p class="text-[10px] font-mono text-slate-500">Code: ${p.barcode} • Cost: ${p.cost_pi} π</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="font-bold text-amber-700">${p.price_pi} π</span>
+        <button onclick="addProductObjToCart('${p.barcode}')" class="px-2 py-1 rounded-lg bg-indigo-900 text-white text-[10px] font-bold">+Cart</button>
+      </div>
+    </div>`
+    )
+    .join('');
+}
+
+function handleScannedBarcodeForCart(barcode) {
+  const products = getLocalList(STORAGE_KEYS.PRODUCTS);
+  const found = products.find(p => p.barcode === barcode);
+  if (!found) {
+    speakAccessible(`Unknown barcode ${barcode}. Please register in catalog.`);
+    stopBarcodeScanner();
+    togglePosView('catalog');
+    document.getElementById('catBarcode').value = barcode;
+    return alert(`Barcode ${barcode} not found in catalog. Add its name & price now.`);
+  }
+  addProductObjToCart(barcode);
+}
+
+function addProductObjToCart(barcode) {
+  const found = getLocalList(STORAGE_KEYS.PRODUCTS).find(p => p.barcode === barcode);
+  if (!found) return;
+  const existing = posCart.find(i => i.barcode === barcode);
+  if (existing) existing.qty += 1;
+  else posCart.push({ ...found, qty: 1 });
+  renderPosCart();
+  const total = posCart.reduce((s, i) => s + i.price_pi * i.qty, 0);
+  speakAccessible(`${found.name}, ${found.price_pi} Pi added. Total ${total.toFixed(2)} Pi.`);
+}
+
+function addManualItemToCart() {
+  const name = document.getElementById('quickItemName').value.trim();
+  const price = parseFloat(document.getElementById('quickItemPrice').value);
+  if (!name || !price || price <= 0) return alert('Enter valid item name and Pi price.');
+
+  posCart.push({ barcode: 'MAN-' + Date.now(), name, cost_pi: 0, price_pi: price, qty: 1 });
+  document.getElementById('quickItemName').value = '';
+  document.getElementById('quickItemPrice').value = '';
+  renderPosCart();
+  speakAccessible(`Added ${name} at ${price} Pi.`);
+}
+
+function changeCartQty(index, delta) {
+  posCart[index].qty += delta;
+  if (posCart[index].qty <= 0) posCart.splice(index, 1);
+  renderPosCart();
+}
+
+function renderPosCart() {
+  const container = document.getElementById('posCartList');
+  if (!posCart.length) {
+    container.innerHTML = '<p class="text-center text-slate-400 py-2">Cart is empty. Scan barcode or add item above.</p>';
+    document.getElementById('cartSubtotalText').innerText = '0.0000 π';
+    document.getElementById('cartFeeText').innerText = '0.0000 π';
+    document.getElementById('cartTotalText').innerText = '0.0000 π';
+    return;
+  }
+
+  let subtotal = 0;
+  container.innerHTML = posCart
+    .map((item, idx) => {
+      const lineTotal = item.price_pi * item.qty;
+      subtotal += lineTotal;
+      return `
+      <div class="flex justify-between items-center bg-slate-50 px-2.5 py-1.5 rounded-lg">
+        <div class="truncate pr-2">
+          <p class="font-bold text-slate-800 truncate">${item.name}</p>
+          <p class="text-[10px] text-slate-500">${item.price_pi} π × ${item.qty}</p>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button onclick="changeCartQty(${idx}, -1)" class="w-6 h-6 rounded bg-slate-200 font-bold">-</button>
+          <span class="font-bold w-4 text-center">${item.qty}</span>
+          <button onclick="changeCartQty(${idx}, 1)" class="w-6 h-6 rounded bg-indigo-900 text-white font-bold">+</button>
+        </div>
+      </div>`;
+    })
+    .join('');
+
+  const fee = Number((subtotal * 0.005).toFixed(6));
+  const total = Number((subtotal + fee).toFixed(6));
+  document.getElementById('cartSubtotalText').innerText = `${subtotal.toFixed(4)} π`;
+  document.getElementById('cartFeeText').innerText = `${fee.toFixed(4)} π`;
+  document.getElementById('cartTotalText').innerText = `${total.toFixed(4)} π`;
 }
 
 async function executePiPayment({ amount, memo, metadata, onSuccess }) {
   if (!window.Pi) return alert('Pi SDK not detected. Please open in Pi Browser.');
 
   try {
-    // Selalu pastikan sesi Pi SDK aktif di sesi browser saat ini sebelum memanggil createPayment
     const auth = await window.Pi.authenticate(['username', 'payments'], onIncompletePaymentFound);
     currentUser = { uid: auth.user.uid, username: auth.user.username };
     localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(currentUser));
@@ -275,64 +502,257 @@ async function executePiPayment({ amount, memo, metadata, onSuccess }) {
   );
 }
 
-function processPosPiPayment() {
-  const customer = document.getElementById('posCustomer').value.trim();
-  const item = document.getElementById('posItem').value.trim();
-  const baseAmount = parseFloat(document.getElementById('posAmount').value);
+async function finalizeCartSale({ method, paymentId = null, txid = null }) {
+  const customer = document.getElementById('posCustomer').value.trim() || 'Walk-in Customer';
+  const subtotal = Number(posCart.reduce((s, i) => s + i.price_pi * i.qty, 0).toFixed(6));
+  const totalCost = Number(posCart.reduce((s, i) => s + (i.cost_pi || 0) * i.qty, 0).toFixed(6));
+  const fee = method === 'PI_ONCHAIN' ? Number((subtotal * 0.005).toFixed(6)) : 0;
+  const netProfit = Number((subtotal - totalCost).toFixed(6));
+  const summaryText = posCart.map(i => `${i.name} x${i.qty}`).join(', ');
+  const txRecordId = 'NL-' + Date.now();
 
-  if (!customer || !item || !baseAmount || baseAmount <= 0) {
-    return alert('Please enter valid customer, item, and Pi amount.');
+  const { prevHash, pqcHash } = await computePostQuantumSeal(
+    `${txRecordId}|${customer}|${subtotal}|${txid || 'OFFCHAIN'}`
+  );
+
+  const record = {
+    id: txRecordId,
+    customer_name: customer,
+    item_summary: summaryText,
+    amount_pi: subtotal,
+    fee_pi: fee,
+    profit_pi: netProfit,
+    items_json: [...posCart],
+    pqc_hash: pqcHash,
+    prev_pqc_hash: prevHash,
+    payment_method: method,
+    pi_payment_id: paymentId,
+    txid: txid,
+    status: 'COMPLETED',
+    created_at: new Date().toISOString(),
+    synced: false
+  };
+
+  const txs = getLocalList(STORAGE_KEYS.TX);
+  txs.unshift(record);
+  saveLocalList(STORAGE_KEYS.TX, txs);
+
+  // Credit 99.5% of on-chain POS sales to Merchant Sub-Wallet
+  if (method === 'PI_ONCHAIN') {
+    const netMerchantShare = Number((subtotal - fee).toFixed(6));
+    const currentSubBal = parseFloat(localStorage.getItem(STORAGE_KEYS.SUB_WALLET) || '0');
+    const newSubBal = Number((currentSubBal + netMerchantShare).toFixed(6));
+    localStorage.setItem(STORAGE_KEYS.SUB_WALLET, String(newSubBal));
+    updateSubWalletDisplay();
+
+    if (supabaseClient && currentUser) {
+      await supabaseClient
+        .from('users')
+        .update({ withdrawable_balance_pi: newSubBal, last_pqc_hash: pqcHash })
+        .eq('pi_uid', currentUser.uid);
+    }
   }
 
-  const fee = Number((baseAmount * 0.005).toFixed(6));
-  const totalCharge = Number((baseAmount + fee).toFixed(6));
+  posCart = [];
+  document.getElementById('posCustomer').value = '';
+  renderPosCart();
+  updateDailyProfitStat();
+  openRetailPqcReceipt(record);
+  if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
+  speakAccessible(`Payment complete. Total ${subtotal.toFixed(2)} Pi. Post-Quantum receipt generated.`);
+}
+
+function checkoutCartWithPi() {
+  if (!posCart.length) return alert('Cart is empty.');
+  const subtotal = Number(posCart.reduce((s, i) => s + i.price_pi * i.qty, 0).toFixed(6));
+  const fee = Number((subtotal * 0.005).toFixed(6));
+  const totalCharge = Number((subtotal + fee).toFixed(6));
 
   executePiPayment({
     amount: totalCharge,
-    memo: `NusaLedger POS: ${item}`,
-    metadata: { type: 'POS_PAYMENT', customer, item, baseAmount, fee },
+    memo: `NusaLedger Retail POS (${posCart.length} items)`,
+    metadata: { type: 'POS_CART', subtotal, fee },
     onSuccess: async (paymentId, txid) => {
-      const txs = getLocalList(STORAGE_KEYS.TX);
-      const record = {
-        id: 'TX-' + Date.now(),
-        customer_name: customer,
-        item_summary: item,
-        amount_pi: baseAmount,
-        fee_pi: fee,
-        payment_method: 'PI_ONCHAIN',
-        pi_payment_id: paymentId,
-        txid: txid,
-        status: 'COMPLETED',
-        created_at: new Date().toISOString(),
-        synced: false
-      };
-      txs.unshift(record);
-      saveLocalList(STORAGE_KEYS.TX, txs);
+      await finalizeCartSale({ method: 'PI_ONCHAIN', paymentId, txid });
       await syncToCloud();
-      switchTab('dashboard');
     }
   });
 }
 
+async function checkoutCartManual() {
+  if (!posCart.length) return alert('Cart is empty.');
+  await finalizeCartSale({ method: 'MANUAL_RECORD' });
+}
+
+function openRetailPqcReceipt(rec) {
+  lastGeneratedPosReceipt = rec;
+  const itemsLines = (rec.items_json || [])
+    .map(i => `${i.name.slice(0, 18).padEnd(18, ' ')} x${i.qty}  ${(i.price_pi * i.qty).toFixed(2)}π`)
+    .join('\n');
+
+  const receiptStr = [
+    `      NUSALEDGER RETAIL POS`,
+    `   Quantum-Resistant Smart Store`,
+    `--------------------------------`,
+    `Receipt : ${rec.id}`,
+    `Date    : ${new Date(rec.created_at).toLocaleString()}`,
+    `Customer: ${rec.customer_name}`,
+    `Method  : ${rec.payment_method}`,
+    `--------------------------------`,
+    itemsLines || rec.item_summary,
+    `--------------------------------`,
+    `Subtotal: ${Number(rec.amount_pi).toFixed(4)} Pi`,
+    `App Fee : ${Number(rec.fee_pi).toFixed(4)} Pi`,
+    `TOTAL   : ${(Number(rec.amount_pi) + Number(rec.fee_pi)).toFixed(4)} Pi`,
+    rec.txid ? `TXID    : ${rec.txid.slice(0, 18)}...` : `Ledger  : Local-First Verified`,
+    `--------------------------------`,
+    `PQC-SHA512 SEAL:`,
+    `${(rec.pqc_hash || '').slice(0, 32)}...`,
+    `   Thank You for Shopping!`
+  ].join('\n');
+
+  document.getElementById('posReceiptTextBox').innerText = receiptStr;
+  document.getElementById('posReceiptModal').classList.remove('hidden');
+}
+
+function copyPosReceiptText() {
+  const txt = document.getElementById('posReceiptTextBox').innerText;
+  navigator.clipboard.writeText(txt).then(() => alert('Retail receipt copied! Ready to send to buyer.'));
+}
+
+function downloadPosReceiptPng() {
+  const txt = document.getElementById('posReceiptTextBox').innerText;
+  const lines = txt.split('\n');
+  const canvas = document.getElementById('posReceiptCanvas');
+  canvas.height = Math.max(480, lines.length * 26 + 80);
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#0f172a';
+  ctx.font = '18px monospace';
+
+  lines.forEach((line, idx) => {
+    ctx.fillText(line, 36, 50 + idx * 25);
+  });
+
+  const link = document.createElement('a');
+  link.download = `Receipt-${lastGeneratedPosReceipt ? lastGeneratedPosReceipt.id : Date.now()}.png`;
+  link.href = canvas.toDataURL('image/png');
+  link.click();
+}
+
+async function printThermalBluetooth() {
+  if (!navigator.bluetooth) {
+    return alert('Web Bluetooth is not supported in this browser. Use PNG or Copy Receipt instead.');
+  }
+  try {
+    const device = await navigator.bluetooth.requestDevice({
+      acceptAllDevices: true,
+      optionalServices: ['000018f0-0000-1000-8000-00805f9b34fb']
+    });
+    const server = await device.gatt.connect();
+    const service = await server.getPrimaryService('000018f0-0000-1000-8000-00805f9b34fb');
+    const char = await service.getCharacteristic('00002af1-0000-1000-8000-00805f9b34fb');
+    const text = document.getElementById('posReceiptTextBox').innerText + '\n\n\n';
+    const encoder = new TextEncoder();
+    await char.writeValue(encoder.encode(text));
+    alert('Sent to Thermal Bluetooth Printer!');
+  } catch (err) {
+    alert('Bluetooth Printer notice: ' + err.message);
+  }
+}
+
+function updateDailyProfitStat() {
+  const txs = getLocalList(STORAGE_KEYS.TX);
+  const todayStr = new Date().toDateString();
+  const profit = txs
+    .filter(t => new Date(t.created_at).toDateString() === todayStr)
+    .reduce((s, t) => s + Number(t.profit_pi || 0), 0);
+  const el = document.getElementById('dailyProfitStat');
+  if (el) el.innerText = `${profit.toFixed(4)} π`;
+}
+
+function showDailyClosingReport() {
+  const txs = getLocalList(STORAGE_KEYS.TX);
+  const todayStr = new Date().toDateString();
+  const todayTxs = txs.filter(t => new Date(t.created_at).toDateString() === todayStr);
+  const piSum = todayTxs.filter(t => t.payment_method === 'PI_ONCHAIN').reduce((s, t) => s + Number(t.amount_pi), 0);
+  const manSum = todayTxs.filter(t => t.payment_method !== 'PI_ONCHAIN').reduce((s, t) => s + Number(t.amount_pi), 0);
+  const profitSum = todayTxs.reduce((s, t) => s + Number(t.profit_pi || 0), 0);
+
+  alert(
+    `📊 END-OF-DAY CLOSING (${todayStr})\n` +
+      `• Total Transactions: ${todayTxs.length}\n` +
+      `• Pi On-Chain Sales: ${piSum.toFixed(4)} π\n` +
+      `• Off-Chain Manual Sales: ${manSum.toFixed(4)} π\n` +
+      `• Estimated Net Profit: ${profitSum.toFixed(4)} π`
+  );
+}
+
+function updateSubWalletDisplay() {
+  const bal = parseFloat(localStorage.getItem(STORAGE_KEYS.SUB_WALLET) || '0');
+  const el = document.getElementById('subWalletBalanceText');
+  if (el) el.innerText = bal.toFixed(4);
+}
+
+async function withdrawSubWalletPi() {
+  if (!currentUser) return alert('Please connect your Pi account first.');
+  const bal = parseFloat(localStorage.getItem(STORAGE_KEYS.SUB_WALLET) || '0');
+  if (bal < 0.01) return alert('Minimum withdrawable balance is 0.01 π.');
+
+  if (!confirm(`Withdraw ${bal.toFixed(4)} π to @${currentUser.username}'s Pi Wallet?`)) return;
+
+  try {
+    const res = await fetch('/api/pi-payout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        uid: currentUser.uid,
+        amount: bal,
+        memo: `NusaLedger Merchant Withdrawal (@${currentUser.username})`
+      })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(data.error || 'Withdrawal failed');
+
+    localStorage.setItem(STORAGE_KEYS.SUB_WALLET, '0');
+    updateSubWalletDisplay();
+    if (supabaseClient) {
+      await supabaseClient.from('users').update({ withdrawable_balance_pi: 0 }).eq('pi_uid', currentUser.uid);
+    }
+    alert(`Withdrawal of ${bal.toFixed(4)} π submitted! Payment ID: ${data.paymentId}`);
+  } catch (err) {
+    alert('Withdrawal notice: ' + err.message);
+  }
+}
+
 function renderRecentTransactions(txs) {
   const container = document.getElementById('recentTxList');
+  updateDailyProfitStat();
+  updateSubWalletDisplay();
+
   if (!txs.length) {
     container.innerHTML = '<p class="text-center py-4 text-slate-400">No transactions recorded yet.</p>';
     return;
   }
 
-  container.innerHTML = txs.slice(0, 6).map(t => `
-    <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+  container.innerHTML = txs
+    .slice(0, 6)
+    .map(
+      t => `
+    <div onclick='openRetailPqcReceipt(${JSON.stringify(t).replace(/'/g, "&#39;")})' class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-100 cursor-pointer hover:border-indigo-200">
       <div>
         <p class="font-bold text-slate-800">${t.item_summary}</p>
-        <p class="text-[11px] text-slate-500">${t.customer_name} • ${t.payment_method === 'PI_ONCHAIN' ? '⚡ Pi On-Chain' : '📒 Manual Log'}</p>
+        <p class="text-[11px] text-slate-500">${t.customer_name} • ${t.payment_method === 'PI_ONCHAIN' ? '⚡ Pi On-Chain' : '📒 Manual Log'} • 🛡️ PQC</p>
       </div>
       <div class="text-right">
         <p class="font-bold ${t.payment_method === 'PI_ONCHAIN' ? 'text-amber-600' : 'text-slate-700'}">${Number(t.amount_pi).toFixed(2)} π</p>
-        <p class="text-[10px] ${t.synced ? 'text-emerald-600' : 'text-slate-400'}">${t.synced ? 'Synced' : 'Local'}</p>
+        <p class="text-[10px] ${t.synced ? 'text-emerald-600' : 'text-slate-400'}">${t.synced ? 'Synced' : 'Tap Receipt'}</p>
       </div>
-    </div>
-  `).join('');
+    </div>`
+    )
+    .join('');
 }
 
 // ==========================================
