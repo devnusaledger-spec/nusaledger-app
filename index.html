@@ -284,7 +284,7 @@
 
   </main>
 
-  <!-- Winner Receipt Modal -->
+ <!-- Winner Receipt Modal -->
   <div id="receiptModal" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-xl">
       <div class="flex justify-between items-center border-b border-slate-100 pb-2">
@@ -294,6 +294,23 @@
       <div id="receiptContent" class="text-xs space-y-1.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200 font-mono"></div>
       <canvas id="receiptCanvas" width="800" height="520" class="hidden"></canvas>
       <div id="receiptActionArea" class="space-y-2"></div>
+    </div>
+  </div>
+
+  <!-- Installment Receipt & Log Modal -->
+  <div id="creditReceiptModal" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-3.5 shadow-xl max-h-[88vh] overflow-y-auto">
+      <div class="flex justify-between items-center border-b border-slate-100 pb-2">
+        <h3 class="text-sm font-extrabold text-indigo-950">💳 Installment Receipt & History</h3>
+        <button onclick="closeCreditModal()" class="text-slate-400 hover:text-slate-700 text-lg font-bold">×</button>
+      </div>
+      <div id="creditReceiptSummary" class="text-xs space-y-1.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200 font-mono"></div>
+      <div class="space-y-1.5">
+        <p class="text-[11px] font-bold text-slate-700">Payment History Log:</p>
+        <div id="creditLogsContainer" class="max-h-28 overflow-y-auto space-y-1 text-[11px] text-slate-600 bg-slate-50 p-2.5 rounded-xl border border-slate-100"></div>
+      </div>
+      <canvas id="creditReceiptCanvas" width="800" height="560" class="hidden"></canvas>
+      <div id="creditReceiptActions" class="grid grid-cols-2 gap-2 pt-1"></div>
     </div>
   </div>
 
