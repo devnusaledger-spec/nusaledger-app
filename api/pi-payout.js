@@ -2,11 +2,46 @@ import * as StellarSdk from '@stellar/stellar-sdk';
 import * as bip39 from 'bip39';
 import { derivePath } from 'ed25519-hd-key';
 
-// Derive Stellar/Pi Ed25519 Keypair from 24-word BIP39 Mnemonic (Pi Network path m/44'/314159'/0')
-async function derivePiKeypair(mnemonic) {
-  const seed = await bip39.mnemonicToSeed(mnemonic.trim().toLowerCase());
-  const derived = derivePath("m/44'/314159'/0'", seed.toString('hex'));
-  return StellarSdk.Keypair.fromRawEd25519Seed(derived.key);
+// Scan standard Pi Network & Stellar HD derivation indices to locate active App Wallet (GCGJD...YLZP2)
+async function resolveActiveAppKeypair(seedInput, server) {
+  const clean = seedInput.trim();
+  const candidates = [];
+
+  if (clean.startsWith('S') && clean.length === 56) {
+    candidates.push(StellarSdk.Keypair.fromSecret(clean));
+  } else {
+    const seed = await bip39.mnemonicToSeed(clean.toLowerCase());
+    const hex = seed.toString('hex');
+
+    const paths = [
+      "m/44'/314159'/0'",
+      "m/44'/314159'/0'/0'",
+      "m/44'/314159'/0'/0'/0'",
+      "m/44'/314159'/1'",
+      "m/44'/314159'/2'",
+      "m/44'/314159'/3'",
+      "m/44'/148'/0'"
+    ];
+
+    for (const path of paths) {
+      const derived = derivePath(path, hex);
+      candidates.push(StellarSdk.Keypair.fromRawEd25519Seed(derived.key));
+    }
+  }
+
+  for (const kp of candidates) {
+    try {
+      const acc = await server.loadAccount(kp.publicKey());
+      return { keypair: kp, account: acc };
+    } catch (e) {
+      // Continue checking next derivation index
+    }
+  }
+
+  const testedList = candidates.slice(0, 3).map(c => c.publicKey().slice(0, 10) + '...').join(', ');
+  throw new Error(
+    `Could not match active App Wallet (GCGJD...YLZP2) from PI_WALLET_SEED (checked: ${testedList}). Ensure PI_WALLET_SEED in Vercel is the 24-word passphrase for wallet GCGJD...YLZP2.`
+  );
 }
 
 export default async function handler(req, res) {
@@ -24,7 +59,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    // 1. Create A2U Payment on Pi Platform API
+    // 1. Create or Resume A2U Payment on Pi Platform API
     const createRes = await fetch('https://api.minepi.com/v2/payments', {
       method: 'POST',
       headers: {
@@ -45,7 +80,6 @@ export default async function handler(req, res) {
     let activePayment = null;
 
     if (!createRes.ok) {
-      // If there is an incomplete/ongoing A2U payment, resume & complete it automatically!
       if (paymentData.error === 'ongoing_payment_found' && paymentData.payment) {
         activePayment = paymentData.payment;
       } else {
@@ -67,10 +101,12 @@ export default async function handler(req, res) {
         ? 'https://api.mainnet.minepi.com'
         : 'https://api.testnet.minepi.com';
 
-    // 2. Sign & Submit Blockchain Transaction from App Wallet
-    const appKeypair = await derivePiKeypair(PI_WALLET_SEED);
+    // 2. Resolve Active App Wallet (GCGJD...YLZP2) & Sign Transaction
     const server = new StellarSdk.Horizon.Server(horizonUrl);
-    const sourceAccount = await server.loadAccount(appKeypair.publicKey());
+    const { keypair: appKeypair, account: sourceAccount } = await resolveActiveAppKeypair(
+      PI_WALLET_SEED,
+      server
+    );
 
     const tx = new StellarSdk.TransactionBuilder(sourceAccount, {
       fee: StellarSdk.BASE_FEE,
@@ -110,6 +146,8 @@ export default async function handler(req, res) {
       success: true,
       paymentId,
       txid,
+      fromWallet: appKeypair.publicKey(),
+      toWallet: recipientAddress,
       message: 'Withdrawal sent directly to Pioneer Pi Wallet!'
     });
   } catch (err) {
