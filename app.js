@@ -593,6 +593,162 @@ async function checkoutCartManual() {
   await finalizeCartSale({ method: 'MANUAL_RECORD' });
 }
 
+// --- CASHIER QR INVOICE (2-DEVICE MERCHANT -> CUSTOMER FLOW) ---
+async function createCustomerQrInvoice() {
+  if (!posCart.length) return alert('Cart is empty. Scan or add items first.');
+  if (!currentUser) return alert('Please connect your Merchant Pi account first.');
+  if (!supabaseClient) return alert('Cloud connection required for QR Invoice.');
+
+  const subtotal = Number(posCart.reduce((s, i) => s + i.price_pi * i.qty, 0).toFixed(6));
+  const totalCost = Number(posCart.reduce((s, i) => s + (i.cost_pi || 0) * i.qty, 0).toFixed(6));
+  const fee = Number((subtotal * 0.005).toFixed(6));
+  const totalCharge = Number((subtotal + fee).toFixed(6));
+  const netProfit = Number((subtotal - totalCost).toFixed(6));
+  const summaryText = posCart.map(i => `${i.name} x${i.qty}`).join(', ');
+  const invoiceId = 'INV-' + Date.now();
+
+  const { prevHash, pqcHash } = await computePostQuantumSeal(
+    `${invoiceId}|${currentUser.uid}|${subtotal}|QR_INVOICE`
+  );
+
+  const invoicePayload = {
+    id: invoiceId,
+    pi_uid: currentUser.uid,
+    merchant_uid: currentUser.uid,
+    merchant_username: currentUser.username,
+    customer_name: document.getElementById('posCustomer').value.trim() || 'QR Counter Buyer',
+    item_summary: summaryText,
+    amount_pi: subtotal,
+    fee_pi: fee,
+    profit_pi: netProfit,
+    items_json: [...posCart],
+    pqc_hash: pqcHash,
+    prev_pqc_hash: prevHash,
+    payment_method: 'PI_ONCHAIN',
+    status: 'PENDING_QR',
+    created_at: new Date().toISOString()
+  };
+
+  const { error } = await supabaseClient.from('transactions').insert(invoicePayload);
+  if (error) return alert('Failed to generate QR bill: ' + error.message);
+
+  // Render QR Code containing Invoice ID
+  document.getElementById('qrMerchantHeader').innerText = `Merchant Store: @${currentUser.username}`;
+  document.getElementById('qrTotalAmountText').innerText = `${totalCharge.toFixed(4)} π`;
+  document.getElementById('qrInvoiceCodeText').innerText = `Bill ID: ${invoiceId}`;
+
+  const qrBox = document.getElementById('invoiceQrContainer');
+  qrBox.innerHTML = '';
+  new QRCode(qrBox, {
+    text: `NUSALEDGER_INV:${invoiceId}`,
+    width: 190,
+    height: 190
+  });
+
+  document.getElementById('cashierQrModal').classList.remove('hidden');
+  speakAccessible(`QR bill generated for ${totalCharge.toFixed(2)} Pi. Waiting for customer scan.`);
+
+  // Poll every 3 seconds until customer completes payment
+  if (invoicePollTimer) clearInterval(invoicePollTimer);
+  invoicePollTimer = setInterval(async () => {
+    const { data } = await supabaseClient
+      .from('transactions')
+      .select('*')
+      .eq('id', invoiceId)
+      .single();
+
+    if (data && data.status === 'COMPLETED') {
+      clearInterval(invoicePollTimer);
+      invoicePollTimer = null;
+      closeCashierQrModal();
+      playScannerBeep();
+
+      // Credit 99.5% net sales to Merchant Sub-Wallet
+      const netMerchantShare = Number((Number(data.amount_pi) - Number(data.fee_pi)).toFixed(6));
+      const currentSubBal = parseFloat(localStorage.getItem(STORAGE_KEYS.SUB_WALLET) || '0');
+      const newSubBal = Number((currentSubBal + netMerchantShare).toFixed(6));
+      localStorage.setItem(STORAGE_KEYS.SUB_WALLET, String(newSubBal));
+      updateSubWalletDisplay();
+
+      await supabaseClient
+        .from('users')
+        .update({ withdrawable_balance_pi: newSubBal, last_pqc_hash: data.pqc_hash })
+        .eq('pi_uid', currentUser.uid);
+
+      const txs = getLocalList(STORAGE_KEYS.TX);
+      txs.unshift({ ...data, synced: true });
+      saveLocalList(STORAGE_KEYS.TX, txs);
+
+      posCart = [];
+      renderPosCart();
+      updateDailyProfitStat();
+      openRetailPqcReceipt(data);
+      speakAccessible(`Payment received from ${data.payer_username || 'customer'}. Receipt ready.`);
+    }
+  }, 3000);
+}
+
+function closeCashierQrModal() {
+  if (invoicePollTimer) {
+    clearInterval(invoicePollTimer);
+    invoicePollTimer = null;
+  }
+  document.getElementById('cashierQrModal').classList.add('hidden');
+}
+
+async function handleScannedInvoiceQr(rawQrText) {
+  const invoiceId = rawQrText.replace('NUSALEDGER_INV:', '').trim();
+  if (!supabaseClient) return alert('Cloud connection required.');
+
+  const { data: inv, error } = await supabaseClient
+    .from('transactions')
+    .select('*')
+    .eq('id', invoiceId)
+    .single();
+
+  if (error || !inv) return alert('Invalid or expired store QR bill.');
+  if (inv.status === 'COMPLETED') return alert('This bill has already been paid.');
+
+  const totalCharge = Number((Number(inv.amount_pi) + Number(inv.fee_pi)).toFixed(6));
+  document.getElementById('buyerInvoiceDetails').innerHTML = `
+    <p><strong>STORE MERCHANT:</strong> @${inv.merchant_username || 'Merchant'}</p>
+    <p><strong>BILL ID:</strong> ${inv.id}</p>
+    <p><strong>ITEMS:</strong> ${inv.item_summary}</p>
+    <p><strong>SUBTOTAL:</strong> ${Number(inv.amount_pi).toFixed(4)} π</p>
+    <p><strong>APP FEE (0.5%):</strong> ${Number(inv.fee_pi).toFixed(4)} π</p>
+    <p class="text-sm font-extrabold text-amber-600 pt-1">TOTAL TO PAY: ${totalCharge.toFixed(4)} π</p>
+  `;
+
+  const payBtn = document.getElementById('confirmBuyerPayBtn');
+  payBtn.onclick = () => {
+    executePiPayment({
+      amount: totalCharge,
+      memo: `Pay Store @${inv.merchant_username}: ${inv.item_summary}`,
+      metadata: { type: 'CUSTOMER_QR_PAY', invoiceId: inv.id, merchantUid: inv.merchant_uid },
+      onSuccess: async (paymentId, txid) => {
+        await supabaseClient
+          .from('transactions')
+          .update({
+            status: 'COMPLETED',
+            pi_payment_id: paymentId,
+            txid: txid,
+            payer_username: currentUser ? currentUser.username : 'Customer',
+            customer_name: currentUser ? `@${currentUser.username}` : inv.customer_name
+          })
+          .eq('id', inv.id);
+
+        document.getElementById('buyerPayModal').classList.add('hidden');
+        inv.status = 'COMPLETED';
+        inv.txid = txid;
+        openRetailPqcReceipt(inv);
+        speakAccessible(`Payment of ${totalCharge.toFixed(2)} Pi to store completed.`);
+      }
+    });
+  };
+
+  document.getElementById('buyerPayModal').classList.remove('hidden');
+}
+
 function openRetailPqcReceipt(rec) {
   lastGeneratedPosReceipt = rec;
   const itemsLines = (rec.items_json || [])
