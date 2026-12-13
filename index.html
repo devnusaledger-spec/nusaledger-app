@@ -520,6 +520,45 @@
     </div>
   </div>
 
+  <!-- Smart Barcode Recovery Modal (Rescan / Fuzzy Match / Quick Register) -->
+  <div id="unknownBarcodeModal" class="hidden fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-3 shadow-xl">
+      <div class="flex justify-between items-center border-b border-slate-100 pb-2">
+        <h3 class="text-sm font-extrabold text-rose-700">⚠️ Unrecognized Barcode</h3>
+        <button onclick="closeUnknownBarcodeModal()" class="text-slate-400 text-lg font-bold">×</button>
+      </div>
+
+      <div class="bg-slate-100 p-2.5 rounded-xl flex items-center justify-between gap-2">
+        <span class="text-[11px] text-slate-500">Scanned Code:</span>
+        <input id="recoveryBarcodeInput" type="text" class="px-2 py-1 text-xs font-mono font-bold bg-white border border-slate-300 rounded-lg w-40 text-right" />
+      </div>
+
+      <!-- Fuzzy Suggestion Box (If 1-2 digits misread due to blur/crumple) -->
+      <div id="fuzzySuggestionBox" class="hidden bg-amber-50 border border-amber-300 rounded-xl p-2.5 space-y-1.5">
+        <p class="text-[11px] font-bold text-amber-900">💡 Did you mean this catalog item?</p>
+        <div id="fuzzySuggestionContent"></div>
+      </div>
+
+      <!-- Action 1: Rescan Immediately -->
+      <button onclick="rescanAfterError()" class="w-full py-2.5 rounded-xl bg-indigo-900 text-white font-bold text-xs flex items-center justify-center gap-1.5">
+        <span>🔄</span><span>Rescan Barcode (Kemasan Tertekuk / Blur)</span>
+      </button>
+
+      <!-- Action 2: Quick Register & Add to Cart Without Leaving Cashier -->
+      <div class="border-t border-slate-100 pt-2.5 space-y-2">
+        <p class="text-[11px] font-bold text-slate-700">Or Quick-Register & Add to Cart:</p>
+        <input id="quickRegName" type="text" placeholder="Product Name (e.g. Kopi Susu)" class="w-full px-2.5 py-2 text-xs rounded-xl border border-slate-300" />
+        <div class="grid grid-cols-2 gap-2">
+          <input id="quickRegCost" type="number" step="0.01" placeholder="Cost/HPP (π)" class="px-2.5 py-2 text-xs rounded-xl border border-slate-300" />
+          <input id="quickRegPrice" type="number" step="0.01" placeholder="Sell Price (π)" class="px-2.5 py-2 text-xs rounded-xl border border-slate-300" />
+        </div>
+        <button onclick="quickRegisterAndAddToCart()" class="w-full py-2.5 rounded-xl bg-emerald-600 text-white font-extrabold text-xs">
+          ✓ Save to Catalog & Add to Cart
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Bottom Navigation Bar (Mobile-First) -->
   <nav class="fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 px-2 py-1.5 shadow-lg">
     <div class="max-w-lg mx-auto grid grid-cols-5 gap-1 text-center">
