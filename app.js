@@ -8,9 +8,17 @@ const supabaseClient = window.supabase ? window.supabase.createClient(SUPABASE_U
 const STORAGE_KEYS = {
   TX: 'nusaledger_transactions_v1',
   CREDIT: 'nusaledger_installments_v1',
+  PRODUCTS: 'nusaledger_products_v1',
+  PQC_CHAIN: 'nusaledger_pqc_head_v1',
+  SUB_WALLET: 'nusaledger_subwallet_v1',
   USER: 'nusaledger_user_v1',
   SANDBOX: 'nusaledger_sandbox_mode'
 };
+
+let posCart = [];
+let html5QrScanner = null;
+let lastGeneratedPosReceipt = null;
+let isA11yActive = false;
 
 let currentUser = JSON.parse(localStorage.getItem(STORAGE_KEYS.USER) || 'null');
 let compressedMediaQueue = []; // Array of { blob, type, ext, name }
