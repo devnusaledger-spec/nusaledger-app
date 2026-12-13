@@ -19,6 +19,7 @@ let posCart = [];
 let html5QrScanner = null;
 let lastGeneratedPosReceipt = null;
 let isA11yActive = false;
+let invoicePollTimer = null;
 
 let currentUser = JSON.parse(localStorage.getItem(STORAGE_KEYS.USER) || 'null');
 let compressedMediaQueue = []; // Array of { blob, type, ext, name }
