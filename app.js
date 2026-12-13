@@ -594,6 +594,78 @@ async function checkoutCartManual() {
 }
 
 // --- CASHIER QR INVOICE (2-DEVICE MERCHANT -> CUSTOMER FLOW) ---
+const settledInvoiceIds = new Set();
+
+async function handleMerchantInvoicePaid(data) {
+  if (!data || settledInvoiceIds.has(data.id)) return;
+  settledInvoiceIds.add(data.id);
+
+  if (invoicePollTimer) {
+    clearInterval(invoicePollTimer);
+    invoicePollTimer = null;
+  }
+
+  // Double success chime & haptic vibration
+  playScannerBeep();
+  setTimeout(playScannerBeep, 180);
+  if (navigator.vibrate) navigator.vibrate([120, 60, 180]);
+
+  // Credit 99.5% net sales to Merchant Sub-Wallet
+  const netMerchantShare = Number((Number(data.amount_pi) - Number(data.fee_pi)).toFixed(6));
+  const currentSubBal = parseFloat(localStorage.getItem(STORAGE_KEYS.SUB_WALLET) || '0');
+  const newSubBal = Number((currentSubBal + netMerchantShare).toFixed(6));
+  localStorage.setItem(STORAGE_KEYS.SUB_WALLET, String(newSubBal));
+  updateSubWalletDisplay();
+
+  if (supabaseClient && currentUser) {
+    await supabaseClient
+      .from('users')
+      .update({ withdrawable_balance_pi: newSubBal, last_pqc_hash: data.pqc_hash })
+      .eq('pi_uid', currentUser.uid);
+  }
+
+  // Save to local ledger & clear cashier cart
+  const txs = getLocalList(STORAGE_KEYS.TX);
+  if (!txs.some(t => t.id === data.id)) {
+    txs.unshift({ ...data, synced: true });
+    saveLocalList(STORAGE_KEYS.TX, txs);
+  }
+  posCart = [];
+  renderPosCart();
+  updateDailyProfitStat();
+
+  // Switch QR Modal to Professional "Payment Received" Screen
+  const modal = document.getElementById('cashierQrModal');
+  modal.classList.remove('hidden');
+  document.getElementById('qrWaitingState').classList.add('hidden');
+  document.getElementById('qrPaidSuccessState').classList.remove('hidden');
+  document.getElementById('qrPaidSummaryText').innerHTML = `
+    Paid by <strong>@${data.payer_username || 'Customer'}</strong><br/>
+    Net Credited to Sub-Wallet: <strong class="text-emerald-700">+${netMerchantShare.toFixed(4)} π</strong><br/>
+    <span class="text-[11px] font-mono text-slate-400">TXID: ${(data.txid || 'ON-CHAIN').slice(0, 16)}...</span>
+  `;
+
+  document.getElementById('openPaidReceiptBtn').onclick = () => {
+    closeCashierQrModal();
+    openRetailPqcReceipt(data);
+  };
+
+  speakAccessible(`Payment received from ${data.payer_username || 'customer'}. ${netMerchantShare.toFixed(2)} Pi credited to merchant wallet.`);
+}
+
+async function checkSingleInvoiceStatus(invoiceId) {
+  if (!supabaseClient) return;
+  const { data } = await supabaseClient
+    .from('transactions')
+    .select('*')
+    .eq('id', invoiceId)
+    .single();
+
+  if (data && data.status === 'COMPLETED') {
+    await handleMerchantInvoicePaid(data);
+  }
+}
+
 async function createCustomerQrInvoice() {
   if (!posCart.length) return alert('Cart is empty. Scan or add items first.');
   if (!currentUser) return alert('Please connect your Merchant Pi account first.');
@@ -632,10 +704,13 @@ async function createCustomerQrInvoice() {
   const { error } = await supabaseClient.from('transactions').insert(invoicePayload);
   if (error) return alert('Failed to generate QR bill: ' + error.message);
 
-  // Render QR Code containing Invoice ID
+  // Reset modal to Waiting State & render QR Code
+  document.getElementById('qrWaitingState').classList.remove('hidden');
+  document.getElementById('qrPaidSuccessState').classList.add('hidden');
   document.getElementById('qrMerchantHeader').innerText = `Merchant Store: @${currentUser.username}`;
   document.getElementById('qrTotalAmountText').innerText = `${totalCharge.toFixed(4)} π`;
   document.getElementById('qrInvoiceCodeText').innerText = `Bill ID: ${invoiceId}`;
+  document.getElementById('manualCheckInvBtn').onclick = () => checkSingleInvoiceStatus(invoiceId);
 
   const qrBox = document.getElementById('invoiceQrContainer');
   qrBox.innerHTML = '';
@@ -648,44 +723,9 @@ async function createCustomerQrInvoice() {
   document.getElementById('cashierQrModal').classList.remove('hidden');
   speakAccessible(`QR bill generated for ${totalCharge.toFixed(2)} Pi. Waiting for customer scan.`);
 
-  // Poll every 3 seconds until customer completes payment
+  // Poll every 2.5 seconds until customer completes payment
   if (invoicePollTimer) clearInterval(invoicePollTimer);
-  invoicePollTimer = setInterval(async () => {
-    const { data } = await supabaseClient
-      .from('transactions')
-      .select('*')
-      .eq('id', invoiceId)
-      .single();
-
-    if (data && data.status === 'COMPLETED') {
-      clearInterval(invoicePollTimer);
-      invoicePollTimer = null;
-      closeCashierQrModal();
-      playScannerBeep();
-
-      // Credit 99.5% net sales to Merchant Sub-Wallet
-      const netMerchantShare = Number((Number(data.amount_pi) - Number(data.fee_pi)).toFixed(6));
-      const currentSubBal = parseFloat(localStorage.getItem(STORAGE_KEYS.SUB_WALLET) || '0');
-      const newSubBal = Number((currentSubBal + netMerchantShare).toFixed(6));
-      localStorage.setItem(STORAGE_KEYS.SUB_WALLET, String(newSubBal));
-      updateSubWalletDisplay();
-
-      await supabaseClient
-        .from('users')
-        .update({ withdrawable_balance_pi: newSubBal, last_pqc_hash: data.pqc_hash })
-        .eq('pi_uid', currentUser.uid);
-
-      const txs = getLocalList(STORAGE_KEYS.TX);
-      txs.unshift({ ...data, synced: true });
-      saveLocalList(STORAGE_KEYS.TX, txs);
-
-      posCart = [];
-      renderPosCart();
-      updateDailyProfitStat();
-      openRetailPqcReceipt(data);
-      speakAccessible(`Payment received from ${data.payer_username || 'customer'}. Receipt ready.`);
-    }
-  }, 3000);
+  invoicePollTimer = setInterval(() => checkSingleInvoiceStatus(invoiceId), 2500);
 }
 
 function closeCashierQrModal() {
