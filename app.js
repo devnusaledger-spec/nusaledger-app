@@ -1094,13 +1094,22 @@ function updateSubWalletDisplay() {
 }
 
 async function withdrawSubWalletPi() {
-  if (!currentUser) return alert('Please connect your Pi account first.');
+  if (!window.Pi) return alert('Pi SDK not detected. Please open in Pi Browser.');
   const bal = parseFloat(localStorage.getItem(STORAGE_KEYS.SUB_WALLET) || '0');
   if (bal < 0.01) return alert('Minimum withdrawable balance is 0.01 π.');
 
-  if (!confirm(`Withdraw ${bal.toFixed(4)} π to @${currentUser.username}'s Pi Wallet?`)) return;
-
   try {
+    // Request wallet_address scope explicitly so Pi Platform knows the recipient wallet
+    const auth = await window.Pi.authenticate(
+      ['username', 'payments', 'wallet_address'],
+      onIncompletePaymentFound
+    );
+    currentUser = { uid: auth.user.uid, username: auth.user.username };
+    localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(currentUser));
+    updateUserUI();
+
+    if (!confirm(`Withdraw ${bal.toFixed(4)} π directly to @${currentUser.username}'s Pi Wallet?`)) return;
+
     const res = await fetch('/api/pi-payout', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1118,7 +1127,9 @@ async function withdrawSubWalletPi() {
     if (supabaseClient) {
       await supabaseClient.from('users').update({ withdrawable_balance_pi: 0 }).eq('pi_uid', currentUser.uid);
     }
-    alert(`Withdrawal of ${bal.toFixed(4)} π submitted! Payment ID: ${data.paymentId}`);
+    playScannerBeep();
+    speakAccessible(`Withdrawal of ${bal.toFixed(2)} Pi sent to your Pi Wallet.`);
+    alert(`✅ Withdrawal of ${bal.toFixed(4)} π sent to your Pi Wallet!\nTXID: ${data.txid || data.paymentId}`);
   } catch (err) {
     alert('Withdrawal notice: ' + err.message);
   }
