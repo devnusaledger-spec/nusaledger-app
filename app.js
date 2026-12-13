@@ -283,8 +283,43 @@ function togglePosView(view) {
   if (view === 'wallet') updateSubWalletDisplay();
 }
 
+let currentScannerMode = 'CART';
+let isTorchOn = false;
+
+// Validate GS1 EAN-13 / EAN-8 / UPC-A Check Digit to reject blurry misreads automatically
+function isValidRetailChecksum(code) {
+  if (!/^\d{8}$|^\d{12}$|^\d{13}$/.test(code)) return true; // Allow non-GS1 custom/QR codes
+  const digits = code.split('').map(Number);
+  const checkDigit = digits.pop();
+  let sum = 0;
+  digits.reverse().forEach((d, idx) => {
+    sum += d * (idx % 2 === 0 ? 3 : 1);
+  });
+  const calc = (10 - (sum % 10)) % 10;
+  return calc === checkDigit;
+}
+
+// Compute Levenshtein edit distance to detect 1-2 digit misreads on crumpled packages
+function getBarcodeDistance(a, b) {
+  if (Math.abs(a.length - b.length) > 2) return 99;
+  const dp = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 0; j <= b.length; j++) dp[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      dp[i][j] =
+        a[i - 1] === b[j - 1]
+          ? dp[i - 1][j - 1]
+          : 1 + Math.min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1]);
+    }
+  }
+  return dp[a.length][b.length];
+}
+
 function startBarcodeScanner(targetMode) {
   if (!window.Html5Qrcode) return alert('Barcode scanner library still loading. Try again in a moment.');
+  currentScannerMode = targetMode;
+  isTorchOn = false;
+
   const box = document.getElementById('barcodeScannerBox');
   const label = document.getElementById('scannerModeLabel');
   box.classList.remove('hidden');
@@ -306,23 +341,34 @@ function startBarcodeScanner(targetMode) {
   html5QrScanner
     .start(
       { facingMode: 'environment' },
-      { fps: 10, qrbox: { width: 230, height: 230 } },
+      {
+        fps: 12,
+        qrbox: { width: 250, height: 180 },
+        experimentalFeatures: { useBarCodeDetectorIfSupported: true }
+      },
       (decodedText) => {
+        const cleanCode = decodedText.trim();
         const now = Date.now();
-        if (decodedText === lastScannedCode && now - lastScanTime < 1800) return;
-        lastScannedCode = decodedText;
+        if (cleanCode === lastScannedCode && now - lastScanTime < 1800) return;
+
+        // Ignore blurry partial barcode reads with invalid GS1 check-digit
+        if (targetMode !== 'PAY_INVOICE' && !isValidRetailChecksum(cleanCode)) {
+          return;
+        }
+
+        lastScannedCode = cleanCode;
         lastScanTime = now;
         playScannerBeep();
 
         if (targetMode === 'CATALOG') {
-          document.getElementById('catBarcode').value = decodedText;
-          speakAccessible(`Barcode ${decodedText} captured.`);
+          document.getElementById('catBarcode').value = cleanCode;
+          speakAccessible(`Barcode ${cleanCode} captured.`);
           stopBarcodeScanner();
         } else if (targetMode === 'PAY_INVOICE') {
           stopBarcodeScanner();
-          handleScannedInvoiceQr(decodedText);
+          handleScannedInvoiceQr(cleanCode);
         } else {
-          handleScannedBarcodeForCart(decodedText);
+          handleScannedBarcodeForCart(cleanCode);
         }
       },
       () => {}
@@ -333,11 +379,42 @@ function startBarcodeScanner(targetMode) {
     });
 }
 
+async function toggleScannerTorch() {
+  if (!html5QrScanner) return;
+  try {
+    isTorchOn = !isTorchOn;
+    await html5QrScanner.applyVideoConstraints({
+      advanced: [{ torch: isTorchOn }]
+    });
+    document.getElementById('torchToggleBtn').innerText = isTorchOn ? '🔦 On' : '🔦 Flash';
+  } catch (e) {
+    alert('Camera flash/torch is not supported on this device.');
+  }
+}
+
+function submitManualBarcodeFallback() {
+  const code = document.getElementById('manualBarcodeInput').value.trim();
+  if (!code) return;
+  document.getElementById('manualBarcodeInput').value = '';
+  playScannerBeep();
+
+  if (currentScannerMode === 'CATALOG') {
+    document.getElementById('catBarcode').value = code;
+    stopBarcodeScanner();
+  } else if (currentScannerMode === 'PAY_INVOICE') {
+    stopBarcodeScanner();
+    handleScannedInvoiceQr(code);
+  } else {
+    handleScannedBarcodeForCart(code);
+  }
+}
+
 function stopBarcodeScanner() {
   if (html5QrScanner) {
     html5QrScanner.stop().catch(() => {});
     html5QrScanner = null;
   }
+  isTorchOn = false;
   document.getElementById('barcodeScannerBox').classList.add('hidden');
 }
 
@@ -396,16 +473,131 @@ function renderProductCatalog() {
     .join('');
 }
 
+// Instant Cashier Catalog Search Dropdown
+function searchCatalogForCashier(query) {
+  const box = document.getElementById('posCatalogSearchResults');
+  const q = query.trim().toLowerCase();
+  if (!q) {
+    box.classList.add('hidden');
+    return;
+  }
+  const products = getLocalList(STORAGE_KEYS.PRODUCTS);
+  const matches = products.filter(
+    p => p.name.toLowerCase().includes(q) || p.barcode.toLowerCase().includes(q)
+  );
+
+  if (!matches.length) {
+    box.innerHTML = `<div class="p-2.5 text-[11px] text-slate-400">No matching item in catalog.</div>`;
+  } else {
+    box.innerHTML = matches
+      .slice(0, 6)
+      .map(
+        p => `
+      <button onclick="selectSearchCatalogItem('${p.barcode}')" class="w-full text-left px-3 py-2 hover:bg-indigo-50 flex justify-between items-center text-xs">
+        <div>
+          <p class="font-bold text-slate-800">${p.name}</p>
+          <p class="text-[10px] font-mono text-slate-400">${p.barcode}</p>
+        </div>
+        <span class="font-extrabold text-amber-700">+ ${p.price_pi} π</span>
+      </button>`
+      )
+      .join('');
+  }
+  box.classList.remove('hidden');
+}
+
+function selectSearchCatalogItem(barcode) {
+  document.getElementById('posCatalogSearchInput').value = '';
+  document.getElementById('posCatalogSearchResults').classList.add('hidden');
+  playScannerBeep();
+  addProductObjToCart(barcode);
+}
+
+// Smart Barcode Recovery when code is not found
 function handleScannedBarcodeForCart(barcode) {
   const products = getLocalList(STORAGE_KEYS.PRODUCTS);
-  const found = products.find(p => p.barcode === barcode);
-  if (!found) {
-    speakAccessible(`Unknown barcode ${barcode}. Please register in catalog.`);
-    stopBarcodeScanner();
-    togglePosView('catalog');
-    document.getElementById('catBarcode').value = barcode;
-    return alert(`Barcode ${barcode} not found in catalog. Add its name & price now.`);
+  const exactMatch = products.find(p => p.barcode === barcode);
+  if (exactMatch) {
+    addProductObjToCart(barcode);
+    return;
   }
+
+  // Pause camera & open Smart Recovery Modal (Stay on Cashier Tab!)
+  stopBarcodeScanner();
+  if (navigator.vibrate) navigator.vibrate([90, 50, 90]);
+  speakAccessible(`Barcode ${barcode} not found. Rescan or register item.`);
+
+  document.getElementById('recoveryBarcodeInput').value = barcode;
+  document.getElementById('quickRegName').value = '';
+  document.getElementById('quickRegCost').value = '';
+  document.getElementById('quickRegPrice').value = '';
+
+  // Check Fuzzy Match (1-2 digits misread due to blur/crumpled package)
+  const fuzzyBox = document.getElementById('fuzzySuggestionBox');
+  const fuzzyContent = document.getElementById('fuzzySuggestionContent');
+  const nearMatch = products.find(p => getBarcodeDistance(p.barcode, barcode) <= 2);
+
+  if (nearMatch) {
+    fuzzyBox.classList.remove('hidden');
+    fuzzyContent.innerHTML = `
+      <div class="flex items-center justify-between gap-2 bg-white p-2 rounded-lg border border-amber-200">
+        <div>
+          <p class="text-xs font-bold text-slate-900">${nearMatch.name}</p>
+          <p class="text-[10px] font-mono text-slate-500">Saved: ${nearMatch.barcode} • ${nearMatch.price_pi} π</p>
+        </div>
+        <button onclick="acceptFuzzyMatch('${nearMatch.barcode}')" class="px-2.5 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-extrabold text-[11px] shrink-0">
+          Yes, Add
+        </button>
+      </div>`;
+  } else {
+    fuzzyBox.classList.add('hidden');
+  }
+
+  document.getElementById('unknownBarcodeModal').classList.remove('hidden');
+}
+
+function closeUnknownBarcodeModal() {
+  document.getElementById('unknownBarcodeModal').classList.add('hidden');
+}
+
+function rescanAfterError() {
+  closeUnknownBarcodeModal();
+  startBarcodeScanner('CART');
+}
+
+function acceptFuzzyMatch(savedBarcode) {
+  closeUnknownBarcodeModal();
+  playScannerBeep();
+  addProductObjToCart(savedBarcode);
+}
+
+function quickRegisterAndAddToCart() {
+  const barcode = document.getElementById('recoveryBarcodeInput').value.trim();
+  const name = document.getElementById('quickRegName').value.trim();
+  const cost = parseFloat(document.getElementById('quickRegCost').value) || 0;
+  const price = parseFloat(document.getElementById('quickRegPrice').value);
+
+  if (!barcode || !name || !price || price <= 0) {
+    return alert('Please enter valid product name and sell price.');
+  }
+
+  const products = getLocalList(STORAGE_KEYS.PRODUCTS);
+  const idx = products.findIndex(p => p.barcode === barcode);
+  const entry = {
+    id: 'PRD-' + barcode,
+    barcode,
+    name,
+    cost_pi: cost,
+    price_pi: price,
+    updated_at: new Date().toISOString()
+  };
+
+  if (idx >= 0) products[idx] = entry;
+  else products.unshift(entry);
+
+  saveLocalList(STORAGE_KEYS.PRODUCTS, products);
+  closeUnknownBarcodeModal();
+  playScannerBeep();
   addProductObjToCart(barcode);
 }
 
