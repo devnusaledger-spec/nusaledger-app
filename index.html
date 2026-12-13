@@ -420,6 +420,23 @@
     </div>
   </div>
 
+  <!-- Minimarket Thermal & Post-Quantum Receipt Modal -->
+  <div id="posReceiptModal" class="hidden fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-3 shadow-xl max-h-[90vh] overflow-y-auto">
+      <div class="flex justify-between items-center border-b border-slate-200 pb-2">
+        <h3 class="text-sm font-extrabold text-slate-900">🧾 Retail PQC-Sealed Receipt</h3>
+        <button onclick="document.getElementById('posReceiptModal').classList.add('hidden')" class="text-slate-400 text-lg font-bold">×</button>
+      </div>
+      <pre id="posReceiptTextBox" class="text-[11px] bg-slate-50 p-3 rounded-xl border border-dashed border-slate-400 font-mono whitespace-pre-wrap leading-relaxed text-slate-800"></pre>
+      <canvas id="posReceiptCanvas" width="640" height="720" class="hidden"></canvas>
+      <div class="grid grid-cols-3 gap-1.5 pt-1">
+        <button onclick="printThermalBluetooth()" class="py-2 px-2 rounded-xl bg-indigo-900 text-white font-bold text-[11px]">🖨️ BT Print</button>
+        <button onclick="downloadPosReceiptPng()" class="py-2 px-2 rounded-xl bg-emerald-600 text-white font-bold text-[11px]">⬇️ PNG</button>
+        <button onclick="copyPosReceiptText()" class="py-2 px-2 rounded-xl bg-slate-800 text-white font-bold text-[11px]">📋 Copy</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Bottom Navigation Bar (Mobile-First) -->
   <nav class="fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 px-2 py-1.5 shadow-lg">
     <div class="max-w-lg mx-auto grid grid-cols-5 gap-1 text-center">
