@@ -13,8 +13,8 @@ const STORAGE_KEYS = {
 };
 
 let currentUser = JSON.parse(localStorage.getItem(STORAGE_KEYS.USER) || 'null');
-let compressedMediaBlob = null;
-let compressedMediaType = 'image/webp';
+let compressedMediaQueue = []; // Array of { blob, type, ext, name }
+let currentAuctionFilter = 'ALL';
 let currentLang = 'en';
 
 // Initialize Pi SDK v2.0
