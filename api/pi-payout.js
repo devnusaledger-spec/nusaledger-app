@@ -1,12 +1,11 @@
 import * as StellarSdk from '@stellar/stellar-sdk';
-import crypto from 'crypto';
+import * as bip39 from 'bip39';
+import { derivePath } from 'ed25519-hd-key';
 
 // Derive Stellar/Pi Ed25519 Keypair from 24-word BIP39 Mnemonic (Pi Network derivation path m/44'/314159'/0')
 async function derivePiKeypair(mnemonic) {
-  const bip39 = await import('https://esm.sh/bip39@3.1.0');
-  const ed25519 = await import('https://esm.sh/ed25519-hd-key@1.3.0');
   const seed = await bip39.mnemonicToSeed(mnemonic.trim().toLowerCase());
-  const derived = ed25519.derivePath("m/44'/314159'/0'", seed.toString('hex'));
+  const derived = derivePath("m/44'/314159'/0'", seed.toString('hex'));
   return StellarSdk.Keypair.fromRawEd25519Seed(derived.key);
 }
 
