@@ -44,7 +44,7 @@ export default async function handler(req, res) {
     const paymentData = await createRes.json();
     if (!createRes.ok) {
       return res.status(createRes.status).json({
-        error: paymentData.message || 'Pi A2U Create failed (Check user wallet_address permission)',
+        error: `Pi API (${createRes.status}): ${JSON.stringify(paymentData)}`,
         details: paymentData
       });
     }
