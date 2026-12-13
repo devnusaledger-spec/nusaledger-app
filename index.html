@@ -9,10 +9,22 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://sdk.minepi.com/pi-sdk.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <style>
     body { -webkit-tap-highlight-color: transparent; font-family: system-ui, -apple-system, sans-serif; }
     .safe-bottom { padding-bottom: calc(4.75rem + env(safe-area-inset-bottom)); }
     .hide-scrollbar::-webkit-scrollbar { display: none; }
+    /* High-Contrast & Large-Text Mode for Low-Vision / Blind Accessibility */
+    body.hc-mode { background-color: #000000 !important; color: #fde047 !important; font-size: 118% !important; }
+    body.hc-mode header, body.hc-mode nav, body.hc-mode .bg-white, body.hc-mode .bg-slate-50 {
+      background-color: #09090b !important; color: #fde047 !important; border-color: #facc15 !important;
+    }
+    body.hc-mode .text-slate-900, body.hc-mode .text-slate-800, body.hc-mode .text-slate-700, body.hc-mode .text-slate-600, body.hc-mode .text-slate-500 {
+      color: #fef08a !important;
+    }
+    body.hc-mode input, body.hc-mode select, body.hc-mode textarea {
+      background-color: #18181b !important; color: #ffffff !important; border-color: #facc15 !important;
+    }
   </style>
 </head>
 <body class="bg-slate-50 text-slate-800 antialiased selection:bg-amber-200">
