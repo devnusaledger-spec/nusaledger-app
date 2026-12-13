@@ -288,7 +288,12 @@ function startBarcodeScanner(targetMode) {
   const box = document.getElementById('barcodeScannerBox');
   const label = document.getElementById('scannerModeLabel');
   box.classList.remove('hidden');
-  label.innerText = targetMode === 'CATALOG' ? '📷 Scan Product Barcode for Catalog' : '📷 Scan Customer Item Barcode';
+  label.innerText =
+    targetMode === 'CATALOG'
+      ? '📷 Scan Product Barcode for Catalog'
+      : targetMode === 'PAY_INVOICE'
+      ? '📷 Scan Cashier QR Bill to Pay'
+      : '📷 Scan Customer Item Barcode';
 
   if (html5QrScanner) {
     html5QrScanner.stop().catch(() => {});
@@ -301,7 +306,7 @@ function startBarcodeScanner(targetMode) {
   html5QrScanner
     .start(
       { facingMode: 'environment' },
-      { fps: 10, qrbox: { width: 240, height: 140 } },
+      { fps: 10, qrbox: { width: 230, height: 230 } },
       (decodedText) => {
         const now = Date.now();
         if (decodedText === lastScannedCode && now - lastScanTime < 1800) return;
@@ -313,6 +318,9 @@ function startBarcodeScanner(targetMode) {
           document.getElementById('catBarcode').value = decodedText;
           speakAccessible(`Barcode ${decodedText} captured.`);
           stopBarcodeScanner();
+        } else if (targetMode === 'PAY_INVOICE') {
+          stopBarcodeScanner();
+          handleScannedInvoiceQr(decodedText);
         } else {
           handleScannedBarcodeForCart(decodedText);
         }
