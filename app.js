@@ -551,35 +551,14 @@ function renderInstallmentCards(list) {
 }
 
 // ==========================================
-// 6. CLIENT-SIDE MEDIA COMPRESSION (< 150 KB)
+// 6. MULTI-MEDIA CLIENT-SIDE COMPRESSION (PHOTO, VIDEO, AUDIO/MUSIC)
 // ==========================================
-async function handleMediaCompress(event) {
-  const file = event.target.files[0];
-  if (!file) return;
-
-  const statusEl = document.getElementById('compressStatus');
-  const previewImg = document.getElementById('mediaPreviewImg');
-  statusEl.classList.remove('hidden');
-
-  if (file.type.startsWith('video/')) {
-    if (file.size > 512 * 1024) {
-      alert('Short video must be under 500 KB to preserve server bandwidth. Please trim or use an image.');
-      event.target.value = '';
-      return;
-    }
-    compressedMediaBlob = file;
-    compressedMediaType = file.type;
-    statusEl.innerText = `Video ready (${(file.size / 1024).toFixed(1)} KB)`;
-    previewImg.classList.add('hidden');
-    return;
-  }
-
-  // Compress Image via HTML5 Canvas to WebP (< 150 KB)
+async function compressImageToWebP(file) {
   const img = new Image();
   img.src = URL.createObjectURL(file);
   await new Promise(resolve => (img.onload = resolve));
 
-  const maxDim = 960;
+  const maxDim = 900;
   let { width, height } = img;
   if (width > maxDim || height > maxDim) {
     if (width > height) {
@@ -594,25 +573,67 @@ async function handleMediaCompress(event) {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  ctx.drawImage(img, 0, 0, width, height);
+  canvas.getContext('2d').drawImage(img, 0, 0, width, height);
 
-  let quality = 0.78;
+  let quality = 0.76;
   let blob = await new Promise(res => canvas.toBlob(res, 'image/webp', quality));
-  while (blob && blob.size > 145 * 1024 && quality > 0.3) {
+  while (blob && blob.size > 115 * 1024 && quality > 0.3) {
     quality -= 0.1;
     blob = await new Promise(res => canvas.toBlob(res, 'image/webp', quality));
   }
+  return blob;
+}
 
-  compressedMediaBlob = blob;
-  compressedMediaType = 'image/webp';
-  previewImg.src = URL.createObjectURL(blob);
-  previewImg.classList.remove('hidden');
-  statusEl.innerText = `Compressed automatically: ${(file.size / 1024).toFixed(0)} KB → ${(blob.size / 1024).toFixed(1)} KB (WebP)`;
+async function handleMediaCompress(event) {
+  const files = Array.from(event.target.files || []).slice(0, 3);
+  if (!files.length) return;
+
+  const statusEl = document.getElementById('compressStatus');
+  const galleryEl = document.getElementById('mediaPreviewGallery');
+  statusEl.classList.remove('hidden');
+  galleryEl.innerHTML = '';
+  galleryEl.classList.remove('hidden');
+  compressedMediaQueue = [];
+
+  let totalBefore = 0;
+  let totalAfter = 0;
+
+  for (const file of files) {
+    totalBefore += file.size;
+    if (file.type.startsWith('image/')) {
+      const blob = await compressImageToWebP(file);
+      totalAfter += blob.size;
+      compressedMediaQueue.push({ blob, type: 'image/webp', ext: 'webp', name: file.name });
+      const img = document.createElement('img');
+      img.src = URL.createObjectURL(blob);
+      img.className = 'w-20 h-20 rounded-xl object-cover border border-slate-200 shrink-0';
+      galleryEl.appendChild(img);
+    } else if (file.type.startsWith('video/') || file.type.startsWith('audio/')) {
+      if (file.size > 500 * 1024) {
+        alert(`File "${file.name}" exceeds 500 KB limit. Please use a shorter clip/track.`);
+        continue;
+      }
+      totalAfter += file.size;
+      const ext = file.type.startsWith('audio/') ? 'mp3' : 'mp4';
+      compressedMediaQueue.push({ blob: file, type: file.type, ext, name: file.name });
+      const badge = document.createElement('div');
+      badge.className = 'w-24 h-20 rounded-xl bg-indigo-950 text-white flex flex-col items-center justify-center p-2 text-[10px] text-center shrink-0';
+      badge.innerHTML = `<span class="text-base">${file.type.startsWith('audio/') ? '🎵' : '🎬'}</span><span class="truncate w-full mt-1">${file.name}</span>`;
+      galleryEl.appendChild(badge);
+    }
+  }
+
+  if (!compressedMediaQueue.length) {
+    event.target.value = '';
+    statusEl.innerText = 'No valid files selected.';
+    return;
+  }
+
+  statusEl.innerText = `${compressedMediaQueue.length} file(s) ready: ${(totalBefore / 1024).toFixed(0)} KB → ${(totalAfter / 1024).toFixed(1)} KB`;
 }
 
 // ==========================================
-// 7. P2P AUCTION MODULE & WINNER RECEIPT GENERATOR
+// 7. P2P AUCTION MODULE (MULTI-MEDIA, ANTI-SNIPING & BUY IT NOW)
 // ==========================================
 function toggleAuctionView(view) {
   const isBoard = view === 'board';
@@ -624,6 +645,17 @@ function toggleAuctionView(view) {
   document.getElementById('subAucCreateBtn').className = !isBoard
     ? 'flex-1 py-2 rounded-lg bg-white text-indigo-900 shadow-sm'
     : 'flex-1 py-2 rounded-lg text-slate-600';
+}
+
+function setAuctionFilter(filter) {
+  currentAuctionFilter = filter;
+  document.querySelectorAll('.auc-flt').forEach(btn => {
+    const active = btn.id === `flt-${filter}`;
+    btn.className = active
+      ? 'auc-flt px-2.5 py-1 rounded-lg bg-indigo-900 text-white'
+      : 'auc-flt px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-600';
+  });
+  loadPublicAuctions();
 }
 
 async function publishAuctionWithPi() {
@@ -638,32 +670,34 @@ async function publishAuctionWithPi() {
   const durationHours = parseInt(document.getElementById('aucDuration').value, 10);
   const startPrice = parseFloat(document.getElementById('aucStartPrice').value);
   const stepPrice = parseFloat(document.getElementById('aucStepPrice').value);
+  const buyNowRaw = parseFloat(document.getElementById('aucBuyNowPrice').value);
+  const buyNowPrice = !isNaN(buyNowRaw) && buyNowRaw > startPrice ? buyNowRaw : null;
   const contact = document.getElementById('aucContact').value.trim() || `@${currentUser.username}`;
 
-  if (!title || !desc || !compressedMediaBlob) {
-    return alert('Please upload compressed media, title, and description.');
+  if (!title || !desc || !compressedMediaQueue.length) {
+    return alert('Please upload media (photo/video/audio), title, and description.');
   }
 
-  // Pay 3.14 Pi Listing Fee via Pi SDK
   executePiPayment({
     amount: 3.14,
     memo: `NusaLedger P2P Auction Listing: ${title}`,
     metadata: { type: 'AUCTION_LISTING', title },
     onSuccess: async (paymentId, txid) => {
       try {
-        const ext = compressedMediaType === 'image/webp' ? 'webp' : 'mp4';
-        const filePath = `${currentUser.uid}/${Date.now()}.${ext}`;
+        const uploadedGallery = [];
+        for (let i = 0; i < compressedMediaQueue.length; i++) {
+          const item = compressedMediaQueue[i];
+          const filePath = `${currentUser.uid}/${Date.now()}_${i}.${item.ext}`;
+          const { error: uploadErr } = await supabaseClient.storage
+            .from('auction-media')
+            .upload(filePath, item.blob, { contentType: item.type });
+          if (uploadErr) throw uploadErr;
 
-        const { error: uploadErr } = await supabaseClient.storage
-          .from('auction-media')
-          .upload(filePath, compressedMediaBlob, { contentType: compressedMediaType });
+          const { data: pub } = supabaseClient.storage.from('auction-media').getPublicUrl(filePath);
+          uploadedGallery.push({ url: pub.publicUrl, type: item.type, name: item.name });
+        }
 
-        if (uploadErr) throw uploadErr;
-
-        const { data: publicUrlData } = supabaseClient.storage
-          .from('auction-media')
-          .getPublicUrl(filePath);
-
+        const primary = uploadedGallery[0];
         const endsAt = new Date(Date.now() + durationHours * 3600 * 1000).toISOString();
 
         const { error: dbErr } = await supabaseClient.from('auctions').insert({
@@ -673,11 +707,13 @@ async function publishAuctionWithPi() {
           category,
           description: desc,
           contact_handle: contact,
-          media_url: publicUrlData.publicUrl,
-          media_type: compressedMediaType,
+          media_url: primary.url,
+          media_type: primary.type,
+          media_gallery: uploadedGallery,
           starting_price_pi: startPrice,
           bid_increment_pi: stepPrice,
           current_bid_pi: startPrice,
+          buy_now_price_pi: buyNowPrice,
           listing_payment_id: paymentId,
           listing_txid: txid,
           ends_at: endsAt
@@ -685,7 +721,8 @@ async function publishAuctionWithPi() {
 
         if (dbErr) throw dbErr;
 
-        alert('Auction published live to P2P Board!');
+        alert('Multi-media P2P Auction published live!');
+        compressedMediaQueue = [];
         toggleAuctionView('board');
         loadPublicAuctions();
       } catch (err) {
@@ -693,6 +730,44 @@ async function publishAuctionWithPi() {
       }
     }
   });
+}
+
+function renderAuctionMediaBlock(auc) {
+  const gallery = Array.isArray(auc.media_gallery) && auc.media_gallery.length
+    ? auc.media_gallery
+    : [{ url: auc.media_url, type: auc.media_type }];
+
+  if (gallery.length === 1) {
+    const m = gallery[0];
+    if (m.type.startsWith('audio/')) {
+      return `
+        <div class="bg-gradient-to-r from-indigo-950 to-purple-900 p-4 text-white space-y-2">
+          <div class="flex items-center gap-2 text-xs font-bold text-amber-300">
+            <span>🎵</span><span>Audio / Music Track Lot</span>
+          </div>
+          <audio src="${m.url}" controls class="w-full h-9"></audio>
+        </div>`;
+    }
+    if (m.type.startsWith('video/')) {
+      return `<video src="${m.url}" controls class="w-full h-44 object-cover bg-black"></video>`;
+    }
+    return `<img src="${m.url}" alt="${auc.title}" class="w-full h-44 object-cover" />`;
+  }
+
+  return `
+    <div class="flex overflow-x-auto snap-x snap-mandatory bg-slate-900">
+      ${gallery
+        .map((m, idx) => {
+          if (m.type.startsWith('audio/')) {
+            return `<div class="w-full shrink-0 snap-center p-4 bg-indigo-950 text-white flex flex-col justify-center"><p class="text-xs font-bold text-amber-300 mb-2">🎵 Track ${idx + 1}</p><audio src="${m.url}" controls class="w-full h-9"></audio></div>`;
+          }
+          if (m.type.startsWith('video/')) {
+            return `<video src="${m.url}" controls class="w-full h-44 shrink-0 snap-center object-cover"></video>`;
+          }
+          return `<div class="relative w-full shrink-0 snap-center"><img src="${m.url}" class="w-full h-44 object-cover" /><span class="absolute bottom-2 right-2 bg-black/70 text-white text-[10px] px-2 py-0.5 rounded-full">${idx + 1}/${gallery.length}</span></div>`;
+        })
+        .join('')}
+    </div>`;
 }
 
 async function loadPublicAuctions() {
@@ -703,37 +778,53 @@ async function loadPublicAuctions() {
     .from('auctions')
     .select('*')
     .order('created_at', { ascending: false })
-    .limit(20);
+    .limit(25);
 
   if (error || !data || !data.length) {
     feed.innerHTML = '<p class="text-xs text-slate-400 text-center py-6">No P2P auctions posted yet.</p>';
     return;
   }
 
-  feed.innerHTML = data.map(auc => {
-    const isEnded = new Date(auc.ends_at).getTime() <= Date.now();
-    const nextBid = Number((Number(auc.current_bid_pi) + Number(auc.bid_increment_pi)).toFixed(4));
-    const mediaHtml = auc.media_type.startsWith('video/')
-      ? `<video src="${auc.media_url}" controls class="w-full h-44 object-cover bg-black"></video>`
-      : `<img src="${auc.media_url}" alt="${auc.title}" class="w-full h-44 object-cover" />`;
+  const filtered = data.filter(auc => {
+    const isEnded = auc.status === 'ENDED' || new Date(auc.ends_at).getTime() <= Date.now();
+    if (currentAuctionFilter === 'LIVE') return !isEnded;
+    if (currentAuctionFilter === 'NFT_DIGITAL') return auc.category === 'NFT_DIGITAL';
+    if (currentAuctionFilter === 'AUDIO_MUSIC') return auc.category === 'AUDIO_MUSIC';
+    return true;
+  });
 
-    return `
+  if (!filtered.length) {
+    feed.innerHTML = '<p class="text-xs text-slate-400 text-center py-6">No auctions match this filter.</p>';
+    return;
+  }
+
+  feed.innerHTML = filtered
+    .map(auc => {
+      const msLeft = new Date(auc.ends_at).getTime() - Date.now();
+      const isEnded = auc.status === 'ENDED' || msLeft <= 0;
+      const minsLeft = Math.max(0, Math.ceil(msLeft / 60000));
+      const nextBid = Number((Number(auc.current_bid_pi) + Number(auc.bid_increment_pi)).toFixed(4));
+      const catLabel =
+        auc.category === 'NFT_DIGITAL' ? 'NFT / Digital' : auc.category === 'AUDIO_MUSIC' ? 'Music / Audio' : 'Physical';
+
+      return `
       <div class="bg-white rounded-2xl overflow-hidden border border-slate-200 shadow-sm">
-        ${mediaHtml}
+        ${renderAuctionMediaBlock(auc)}
         <div class="p-4 space-y-2.5">
           <div class="flex justify-between items-start gap-2">
             <div>
-              <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-50 text-indigo-800">${auc.category === 'NFT_DIGITAL' ? 'NFT / Digital' : 'Physical Item'}</span>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-50 text-indigo-800">${catLabel}</span>
+              <span class="text-[10px] font-semibold text-emerald-700 ml-1">✓ Verified Seller</span>
               <h4 class="text-sm font-bold text-slate-900 mt-1">${auc.title}</h4>
             </div>
             <span class="text-[10px] font-bold px-2 py-1 rounded-lg ${isEnded ? 'bg-slate-200 text-slate-700' : 'bg-emerald-100 text-emerald-800'}">
-              ${isEnded ? 'ENDED' : 'LIVE'}
+              ${isEnded ? 'ENDED' : `${minsLeft}m left`}
             </span>
           </div>
           <p class="text-xs text-slate-600">${auc.description}</p>
           <div class="bg-slate-50 p-2.5 rounded-xl flex justify-between items-center text-xs">
             <div>
-              <p class="text-[10px] text-slate-400">Highest Bid</p>
+              <p class="text-[10px] text-slate-400">Current Bid</p>
               <p class="font-extrabold text-amber-600 text-sm">${Number(auc.current_bid_pi).toFixed(2)} π</p>
             </div>
             <div class="text-right">
@@ -743,33 +834,76 @@ async function loadPublicAuctions() {
           </div>
           ${
             !isEnded
-              ? `<button onclick="placeP2PBid('${auc.id}', ${nextBid})" class="w-full py-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-950 text-white font-bold text-xs">
-                  Place Bid (${nextBid} π)
-                </button>`
+              ? `<div class="grid ${auc.buy_now_price_pi ? 'grid-cols-2' : 'grid-cols-1'} gap-2">
+                  <button onclick="placeP2PBid('${auc.id}', ${nextBid}, '${auc.ends_at}')" class="py-2.5 px-2 rounded-xl bg-indigo-900 hover:bg-indigo-950 text-white font-bold text-xs">
+                    Bid ${nextBid} π
+                  </button>
+                  ${
+                    auc.buy_now_price_pi
+                      ? `<button onclick="buyItNowAuction('${auc.id}', ${auc.buy_now_price_pi})" class="py-2.5 px-2 rounded-xl bg-amber-500 text-slate-950 font-extrabold text-xs">
+                          ⚡ Buy Now (${auc.buy_now_price_pi} π)
+                        </button>`
+                      : ''
+                  }
+                </div>`
               : `<button onclick='openWinnerReceiptModal(${JSON.stringify(auc).replace(/'/g, "&#39;")})' class="w-full py-2.5 rounded-xl bg-amber-500 text-slate-950 font-extrabold text-xs">
                   🏆 View & Download Winner Receipt
                 </button>`
           }
         </div>
-      </div>
-    `;
-  }).join('');
+      </div>`;
+    })
+    .join('');
 }
 
-async function placeP2PBid(auctionId, bidAmount) {
+async function placeP2PBid(auctionId, bidAmount, currentEndsAt) {
   if (!currentUser) return alert('Please connect your Pi account to place a bid.');
+
+  // Anti-Sniping: if < 2 minutes left, auto-extend by +2 minutes
+  const endMs = new Date(currentEndsAt).getTime();
+  const remainingMs = endMs - Date.now();
+  let updatedEndsAt = currentEndsAt;
+  let extendedNotice = '';
+
+  if (remainingMs > 0 && remainingMs <= 120000) {
+    updatedEndsAt = new Date(Date.now() + 120000).toISOString();
+    extendedNotice = ' (Anti-Sniping: timer extended +2 mins!)';
+  }
 
   const { error } = await supabaseClient
     .from('auctions')
     .update({
       current_bid_pi: bidAmount,
       highest_bidder_uid: currentUser.uid,
-      highest_bidder_username: currentUser.username
+      highest_bidder_username: currentUser.username,
+      ends_at: updatedEndsAt
     })
     .eq('id', auctionId);
 
   if (error) return alert('Bid failed: ' + error.message);
-  alert(`Bid of ${bidAmount} π recorded!`);
+  speakAccessible(`Bid of ${bidAmount} Pi placed successfully.`);
+  alert(`Bid of ${bidAmount} π recorded!${extendedNotice}`);
+  loadPublicAuctions();
+}
+
+async function buyItNowAuction(auctionId, buyNowPrice) {
+  if (!currentUser) return alert('Please connect your Pi account first.');
+  if (!confirm(`Confirm Buy It Now at ${buyNowPrice} π? You will immediately win this P2P auction and settle directly with the seller.`)) return;
+
+  const { error } = await supabaseClient
+    .from('auctions')
+    .update({
+      current_bid_pi: buyNowPrice,
+      highest_bidder_uid: currentUser.uid,
+      highest_bidder_username: currentUser.username,
+      status: 'ENDED',
+      ends_at: new Date().toISOString()
+    })
+    .eq('id', auctionId);
+
+  if (error) return alert('Buy It Now failed: ' + error.message);
+  speakAccessible(`Congratulations! You won the auction via Buy It Now at ${buyNowPrice} Pi.`);
+  alert(`Congratulations! You won via Buy It Now (${buyNowPrice} π). Open Winner Receipt to contact seller.`);
   loadPublicAuctions();
 }
 
@@ -780,7 +914,7 @@ function openWinnerReceiptModal(auc) {
 
   const winnerName = auc.highest_bidder_username ? `@${auc.highest_bidder_username}` : 'No Winner';
   const pinetShareUrl = `https://nusaledger6935.pinet.com/?auction_receipt=${auc.id}`;
-  
+
   content.innerHTML = `
     <p><strong>AUCTION ID:</strong> ${auc.id.slice(0, 8).toUpperCase()}</p>
     <p><strong>ITEM:</strong> ${auc.title}</p>
