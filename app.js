@@ -829,12 +829,13 @@ async function finalizeCartSale({ method, paymentId = null, txid = null }) {
   txs.unshift(record);
   saveLocalList(STORAGE_KEYS.TX, txs);
 
-  // Credit 99.5% of on-chain POS sales to Merchant Sub-Wallet
+ // Credit 100% item subtotal to Merchant Sub-Wallet & route 0.5% buyer fee to Dev Profit Vault
   if (method === 'PI_ONCHAIN') {
-    const netMerchantShare = Number((subtotal - fee).toFixed(6));
+    const netMerchantShare = Number(subtotal.toFixed(6));
     const currentSubBal = parseFloat(localStorage.getItem(STORAGE_KEYS.SUB_WALLET) || '0');
     const newSubBal = Number((currentSubBal + netMerchantShare).toFixed(6));
     localStorage.setItem(STORAGE_KEYS.SUB_WALLET, String(newSubBal));
+    addDevNetProfit(fee);
     updateSubWalletDisplay();
 
     if (supabaseClient && currentUser) {
