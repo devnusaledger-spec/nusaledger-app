@@ -408,12 +408,30 @@
           <p><strong>Pi UID:</strong> <span id="infoUid" class="font-mono text-[11px]">-</span></p>
         </div>
 
-       <div class="pt-2 border-t border-slate-100 flex items-center justify-between">
+      <div class="pt-2 border-t border-slate-100 flex items-center justify-between">
           <div>
             <p class="text-xs font-bold text-slate-800">Pi SDK Environment</p>
             <p class="text-[11px] text-slate-500">Auto-detected by Pi App Studio SDK v2.0</p>
           </div>
           <span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-bold text-[10px] border border-emerald-200">Auto-Sync</span>
+        </div>
+      </div>
+
+      <!-- Developer-Only Net Profit Vault (Visible only to App Owner) -->
+      <div id="devProfitVaultCard" class="hidden bg-gradient-to-br from-slate-900 to-indigo-950 text-white rounded-2xl p-4 border border-amber-400/40 shadow-md space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-extrabold text-amber-400">👑 Developer Net Profit Vault</h3>
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-400/20 text-amber-300">Owner Only</span>
+        </div>
+        <p class="text-[11px] text-slate-300">Accumulated net fees from POS (0.5%), Withdrawals (1.5% + 0.02π), Auction Listings (3.14π), and Receipts (0.50π). Isolated from merchant funds.</p>
+        <div class="bg-white/10 p-3 rounded-xl flex items-center justify-between">
+          <div>
+            <p class="text-[10px] text-indigo-200">Available Dev Net Profit</p>
+            <p class="text-xl font-extrabold text-white"><span id="devProfitBalanceText">0.0000</span> <span class="text-amber-400 text-sm">π</span></p>
+          </div>
+          <button onclick="withdrawDevProfitPi()" class="px-3.5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs shadow-sm">
+            💰 Withdraw Profit
+          </button>
         </div>
       </div>
 
