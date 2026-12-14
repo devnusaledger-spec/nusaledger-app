@@ -1893,7 +1893,7 @@ function toggleLang() {
 
 // Boot
 window.addEventListener('DOMContentLoaded', () => {
-  initPiSdk();
+  ensurePiSdkInitialized().catch(err => console.warn('Pi SDK init notice:', err.message));
   updateUserUI();
   refreshDashboardStats();
 });
