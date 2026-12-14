@@ -1,9 +1,13 @@
 {
   "cleanUrls": false,
-  "rewrites": [
+ "rewrites": [
     {
       "source": "/pi-app-validation.txt",
       "destination": "/pi-app-validation.txt"
+    },
+    {
+      "source": "/validation-key.txt",
+      "destination": "/validation-key.txt"
     },
     {
       "source": "/api/(.*)",
