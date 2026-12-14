@@ -26,61 +26,73 @@ let compressedMediaQueue = []; // Array of { blob, type, ext, name }
 let currentAuctionFilter = 'ALL';
 let currentLang = 'en';
 
-// Initialize Pi SDK v2.0
-function initPiSdk() {
-  const isSandbox = localStorage.getItem(STORAGE_KEYS.SANDBOX) !== 'false';
-  document.getElementById('sandboxToggle').checked = isSandbox;
-  document.getElementById('envBadge').innerText = isSandbox ? 'Sandbox / Testnet Mode' : 'Pi Mainnet Production';
+// Initialize Pi SDK v2.0 (Auto-detect environment for App Studio)
+const APP_STUDIO_AUTH_URL = 'https://backend.appstudio-u7cm9zhmha0ruwv8.piappengine.com/pi/auth/v1/login';
+let piSdkReady = false;
+let appStudioSessionToken = null;
 
-  if (window.Pi) {
-    window.Pi.init({ version: '2.0', sandbox: isSandbox });
+async function ensurePiSdkInitialized() {
+  if (!window.Pi) {
+    throw new Error('Pi SDK not loaded. Open this app inside Pi Browser.');
   }
+  if (!piSdkReady) {
+    await window.Pi.init({ version: '2.0' });
+    piSdkReady = true;
+  }
+  const badgeEl = document.getElementById('envBadge');
+  if (badgeEl) badgeEl.innerText = 'Pi Network Auto-Env';
 }
 
 function toggleSandboxMode() {
-  const checked = document.getElementById('sandboxToggle').checked;
-  localStorage.setItem(STORAGE_KEYS.SANDBOX, checked ? 'true' : 'false');
-  alert('Network mode updated. Reloading application...');
-  window.location.reload();
+  const badgeEl = document.getElementById('envBadge');
+  if (badgeEl) badgeEl.innerText = 'Pi Network Auto-Env';
+}
+
+async function exchangeTokenWithAppStudio(accessToken) {
+  const verifyRes = await fetch(APP_STUDIO_AUTH_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ accessToken })
+  });
+
+  if (!verifyRes.ok) {
+    const errText = await verifyRes.text();
+    throw new Error(`App Studio verification failed (${verifyRes.status}): ${errText}`);
+  }
+
+  const verifiedData = await verifyRes.json();
+  if (!verifiedData || !verifiedData.user || !verifiedData.user.uid) {
+    throw new Error('Invalid identity response from App Studio.');
+  }
+
+  // Keep sessionToken in memory & trust ONLY uid and username from App Studio
+  appStudioSessionToken = verifiedData.sessionToken;
+  currentUser = {
+    uid: verifiedData.user.uid,
+    username: verifiedData.user.username
+  };
+  localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(currentUser));
+  return currentUser;
 }
 
 // ==========================================
-// 2. PI AUTHENTICATION & BACKEND VERIFICATION
+// 2. PI AUTHENTICATION & APP STUDIO VERIFICATION
 // ==========================================
 async function connectPi() {
-  if (!window.Pi) {
-    alert('Please open NusaLedger inside Pi Browser or Pi Sandbox.');
-    return;
-  }
-
   try {
-    const scopes = ['username', 'payments'];
+    await ensurePiSdkInitialized();
+    const scopes = ['username', 'payments', 'wallet_address'];
     const auth = await window.Pi.authenticate(scopes, onIncompletePaymentFound);
 
-    // Verify token on backend (/api/pi-auth)
-    const verifyRes = await fetch('/api/pi-auth', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ accessToken: auth.accessToken })
-    });
-
-    const verifiedData = await verifyRes.json();
-    if (!verifyRes.ok || !verifiedData.verified) {
-      throw new Error(verifiedData.error || 'Server verification failed');
-    }
-
-    currentUser = {
-      uid: verifiedData.user.uid,
-      username: verifiedData.user.username
-    };
-    localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(currentUser));
+    // Ignore browser-supplied auth.user; exchange accessToken with App Studio
+    const verifiedUser = await exchangeTokenWithAppStudio(auth.accessToken);
     updateUserUI();
 
-    // Upsert user to Supabase on login
+    // Upsert verified user to Supabase on login
     if (supabaseClient) {
       await supabaseClient.from('users').upsert({
-        pi_uid: currentUser.uid,
-        username: currentUser.username,
+        pi_uid: verifiedUser.uid,
+        username: verifiedUser.username,
         last_login: new Date().toISOString()
       });
     }
