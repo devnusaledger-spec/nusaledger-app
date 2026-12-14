@@ -11,6 +11,7 @@ const STORAGE_KEYS = {
   PRODUCTS: 'nusaledger_products_v1',
   PQC_CHAIN: 'nusaledger_pqc_head_v1',
   SUB_WALLET: 'nusaledger_subwallet_v1',
+  WITHDRAW_HISTORY: 'nusaledger_withdraw_history_v1',
   USER: 'nusaledger_user_v1',
   SANDBOX: 'nusaledger_sandbox_mode'
 };
