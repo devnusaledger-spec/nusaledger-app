@@ -705,20 +705,28 @@ async function executePiPayment({ amount, memo, metadata, onSuccess }) {
   window.Pi.createPayment(
     { amount, memo, metadata },
     {
-      onReadyForServerApproval: async (paymentId) => {
-        await fetch('/api/pi-approve', {
+     onReadyForServerApproval: async (paymentId) => {
+        const appRes = await fetch('/api/pi-approve', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ paymentId })
         });
+        if (!appRes.ok) {
+          const errData = await appRes.json().catch(() => ({}));
+          throw new Error(errData.error || 'Server approval failed');
+        }
       },
       onReadyForServerCompletion: async (paymentId, txid) => {
-        await fetch('/api/pi-complete', {
+        const compRes = await fetch('/api/pi-complete', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ paymentId, txid })
         });
-        if (onSuccess) onSuccess(paymentId, txid);
+        const compData = await compRes.json().catch(() => ({}));
+        if (!compRes.ok || !compData.completed) {
+          throw new Error(compData.error || 'Server completion verification failed');
+        }
+        if (onSuccess) await onSuccess(paymentId, txid);
       },
       onCancel: (paymentId) => console.log('Payment cancelled:', paymentId),
       onError: (error) => alert('Pi Payment Error: ' + error.message)
