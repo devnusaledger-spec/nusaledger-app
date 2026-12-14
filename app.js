@@ -894,13 +894,14 @@ async function handleMerchantInvoicePaid(data) {
   setTimeout(playScannerBeep, 180);
   if (navigator.vibrate) navigator.vibrate([120, 60, 180]);
 
-  // Credit 99.5% net sales to Merchant Sub-Wallet
-  const netMerchantShare = Number((Number(data.amount_pi) - Number(data.fee_pi)).toFixed(6));
+ // Credit 100% item subtotal to Merchant Sub-Wallet & route 0.5% fee to Dev Profit Vault
+  const netMerchantShare = Number(Number(data.amount_pi).toFixed(6));
   const currentSubBal = parseFloat(localStorage.getItem(STORAGE_KEYS.SUB_WALLET) || '0');
   const newSubBal = Number((currentSubBal + netMerchantShare).toFixed(6));
   localStorage.setItem(STORAGE_KEYS.SUB_WALLET, String(newSubBal));
+  addDevNetProfit(Number(data.fee_pi));
   updateSubWalletDisplay();
-
+  
   if (supabaseClient && currentUser) {
     await supabaseClient
       .from('users')
