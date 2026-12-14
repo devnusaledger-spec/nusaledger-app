@@ -240,9 +240,9 @@
         <div id="catalogList" class="space-y-1.5 max-h-56 overflow-y-auto pt-2 border-t border-slate-100 text-xs"></div>
       </div>
 
-      <!-- VIEW 3: MERCHANT SUB-WALLET (SELF-WITHDRAWAL) -->
+     <!-- VIEW 3: MERCHANT SUB-WALLET (SELF-WITHDRAWAL + HISTORY) -->
       <div id="posWalletView" class="hidden bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
-        <h3 class="text-sm font-bold text-slate-900">Merchant Sub-Wallet (99.5% Net Sales)</h3>
+        <h3 class="text-sm font-bold text-slate-900">Merchant Sub-Wallet</h3>
         <p class="text-xs text-slate-500">Retail sales credit 100% item price to your balance (0.5% buyer checkout fee). External Pi Wallet withdrawal carries a low <strong>1.5% + 0.02 π</strong> network &amp; service fee.</p>
         <div class="bg-gradient-to-r from-indigo-950 to-purple-900 text-white p-4 rounded-2xl">
           <p class="text-[11px] text-indigo-200">Withdrawable Merchant Balance</p>
@@ -251,6 +251,17 @@
         <button onclick="withdrawSubWalletPi()" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs shadow-sm">
           💸 Withdraw Balance to My Pi Wallet
         </button>
+
+        <!-- Withdrawal History Section -->
+        <div class="pt-3 border-t border-slate-100 space-y-2">
+          <div class="flex items-center justify-between">
+            <h4 class="text-xs font-bold text-slate-800">📜 Withdrawal History (Sent to Pi Wallet)</h4>
+            <span id="withdrawCountBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">0 Payouts</span>
+          </div>
+          <div id="subWalletHistoryList" class="space-y-2 max-h-60 overflow-y-auto text-xs">
+            <p class="text-center text-slate-400 py-3">No withdrawals recorded yet.</p>
+          </div>
+        </div>
       </div>
     </section>
     
