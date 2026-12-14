@@ -1123,6 +1123,66 @@ function updateSubWalletDisplay() {
   const bal = parseFloat(localStorage.getItem(STORAGE_KEYS.SUB_WALLET) || '0');
   const el = document.getElementById('subWalletBalanceText');
   if (el) el.innerText = bal.toFixed(4);
+  renderSubWalletHistory();
+}
+
+function copyWithdrawTxid(txid) {
+  if (!txid) return;
+  navigator.clipboard.writeText(txid).then(() => {
+    alert('✅ Blockchain TXID copied to clipboard!');
+  });
+}
+
+function renderSubWalletHistory() {
+  const listEl = document.getElementById('subWalletHistoryList');
+  const badgeEl = document.getElementById('withdrawCountBadge');
+  if (!listEl) return;
+
+  const history = getLocalList(STORAGE_KEYS.WITHDRAW_HISTORY);
+  if (badgeEl) badgeEl.innerText = `${history.length} Payout${history.length === 1 ? '' : 's'}`;
+
+  if (!history.length) {
+    listEl.innerHTML = '<p class="text-center text-slate-400 py-3">No withdrawals recorded yet.</p>';
+    return;
+  }
+
+  listEl.innerHTML = history
+    .map(w => {
+      const txHash = w.txid || '';
+      const shortTx = txHash ? `${txHash.slice(0, 10)}...${txHash.slice(-6)}` : w.payment_id || 'VERIFIED';
+      const explorerBase =
+        w.network === 'Pi Network'
+          ? 'https://blockexplorer.minepi.com/mainnet/transactions/'
+          : 'https://blockexplorer.minepi.com/testnet/transactions/';
+
+      return `
+      <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+        <div class="flex items-center justify-between">
+          <span class="font-extrabold text-emerald-700 text-sm">+${Number(w.net_amount).toFixed(4)} π Sent</span>
+          <span class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 font-bold text-[10px]">✓ On-Chain</span>
+        </div>
+        <div class="text-[11px] text-slate-600 flex justify-between">
+          <span>Gross: ${Number(w.gross_amount).toFixed(4)} π</span>
+          <span>Fee: -${Number(w.fee_amount).toFixed(4)} π</span>
+        </div>
+        <div class="text-[10px] text-slate-500 flex justify-between items-center pt-1 border-t border-slate-200/70">
+          <span>${new Date(w.created_at).toLocaleString()}</span>
+          <span class="font-semibold text-indigo-900">@${w.username || 'Pioneer'}</span>
+        </div>
+        <div class="flex items-center justify-between gap-1.5 pt-0.5">
+          <span class="text-[10px] font-mono text-slate-500 truncate">TXID: ${shortTx}</span>
+          <div class="flex items-center gap-1 shrink-0">
+            ${
+              txHash
+                ? `<button onclick="copyWithdrawTxid('${txHash}')" class="px-2 py-0.5 rounded bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-[10px]">📋 Copy</button>
+                   <a href="${explorerBase}${txHash}" target="_blank" rel="noopener noreferrer" class="px-2 py-0.5 rounded bg-indigo-900 text-white font-bold text-[10px]">Explorer ↗</a>`
+                : ''
+            }
+          </div>
+        </div>
+      </div>`;
+    })
+    .join('');
 }
 
 async function withdrawSubWalletPi() {
@@ -1170,11 +1230,32 @@ async function withdrawSubWalletPi() {
     const data = await res.json();
     if (!res.ok || !data.success) throw new Error(data.error || 'Withdrawal failed');
 
+    // Save permanent withdrawal record in Sub-Wallet History
+    const payoutRecord = {
+      id: 'WD-' + Date.now(),
+      uid: currentUser.uid,
+      username: currentUser.username,
+      to_wallet: data.toWallet || '',
+      gross_amount: grossBal,
+      fee_amount: withdrawFee,
+      net_amount: netPayout,
+      payment_id: data.paymentId || '',
+      txid: data.txid || '',
+      network: data.network || 'Pi Testnet',
+      created_at: new Date().toISOString()
+    };
+    const history = getLocalList(STORAGE_KEYS.WITHDRAW_HISTORY);
+    history.unshift(payoutRecord);
+    localStorage.setItem(STORAGE_KEYS.WITHDRAW_HISTORY, JSON.stringify(history));
+
+    // Reset Sub-Wallet balance & update UI
     localStorage.setItem(STORAGE_KEYS.SUB_WALLET, '0');
     updateSubWalletDisplay();
+
     if (supabaseClient) {
       await supabaseClient.from('users').update({ withdrawable_balance_pi: 0 }).eq('pi_uid', currentUser.uid);
     }
+
     playScannerBeep();
     speakAccessible(`Net withdrawal of ${netPayout.toFixed(2)} Pi sent to your Pi Wallet.`);
     alert(
