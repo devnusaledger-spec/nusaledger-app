@@ -1309,10 +1309,11 @@ async function withdrawSubWalletPi() {
     history.unshift(payoutRecord);
     localStorage.setItem(STORAGE_KEYS.WITHDRAW_HISTORY, JSON.stringify(history));
 
-    // Reset Sub-Wallet balance & update UI
+   // Reset Sub-Wallet balance, record net withdrawal fee profit (after 0.01 π blockchain gas), & update UI
     localStorage.setItem(STORAGE_KEYS.SUB_WALLET, '0');
+    addDevNetProfit(Math.max(0, Number((withdrawFee - 0.01).toFixed(6))));
     updateSubWalletDisplay();
-
+    
     if (supabaseClient) {
       await supabaseClient.from('users').update({ withdrawable_balance_pi: 0 }).eq('pi_uid', currentUser.uid);
     }
