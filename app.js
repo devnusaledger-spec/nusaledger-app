@@ -128,6 +128,63 @@ async function onIncompletePaymentFound(payment) {
   }
 }
 
+const DEV_OWNER_USERNAME = 'afifmasfiqo';
+
+function addDevNetProfit(amountPi) {
+  const val = Number(amountPi || 0);
+  if (val <= 0) return;
+  const cur = parseFloat(localStorage.getItem(STORAGE_KEYS.DEV_PROFIT) || '0');
+  const next = Number((cur + val).toFixed(6));
+  localStorage.setItem(STORAGE_KEYS.DEV_PROFIT, String(next));
+  updateDevProfitDisplay();
+}
+
+function updateDevProfitDisplay() {
+  const vaultCard = document.getElementById('devProfitVaultCard');
+  const balEl = document.getElementById('devProfitBalanceText');
+  if (!vaultCard || !balEl) return;
+
+  const isOwner = currentUser && currentUser.username && currentUser.username.toLowerCase() === DEV_OWNER_USERNAME;
+  vaultCard.classList.toggle('hidden', !isOwner);
+  const devBal = parseFloat(localStorage.getItem(STORAGE_KEYS.DEV_PROFIT) || '0');
+  balEl.innerText = devBal.toFixed(4);
+}
+
+async function withdrawDevProfitPi() {
+  if (!currentUser || currentUser.username.toLowerCase() !== DEV_OWNER_USERNAME) {
+    return alert('Unauthorized: Developer access only.');
+  }
+  const devBal = parseFloat(localStorage.getItem(STORAGE_KEYS.DEV_PROFIT) || '0');
+  if (devBal < 0.05) return alert('Minimum developer profit withdrawal is 0.05 π.');
+
+  if (!confirm(`Withdraw ${devBal.toFixed(4)} π net developer profit to @${currentUser.username}'s Pi Wallet?`)) return;
+
+  try {
+    await ensurePiSdkInitialized();
+    const auth = await window.Pi.authenticate(['username', 'payments', 'wallet_address'], onIncompletePaymentFound);
+    await exchangeTokenWithAppStudio(auth.accessToken);
+
+    const res = await fetch('/api/pi-payout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        uid: currentUser.uid,
+        amount: devBal,
+        memo: 'NusaLedger Developer Net Profit Payout'
+      })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(data.error || 'Dev payout failed');
+
+    localStorage.setItem(STORAGE_KEYS.DEV_PROFIT, '0');
+    updateDevProfitDisplay();
+    playScannerBeep();
+    alert(`✅ Dev Profit of ${devBal.toFixed(4)} π sent to your Pi Wallet!\nTXID: ${data.txid || data.paymentId}`);
+  } catch (err) {
+    alert('Dev Profit Withdrawal notice: ' + err.message);
+  }
+}
+
 function updateUserUI() {
   if (currentUser) {
     document.getElementById('authBtn').innerText = `@${currentUser.username}`;
@@ -136,6 +193,7 @@ function updateUserUI() {
     const contactInput = document.getElementById('aucContact');
     if (contactInput && !contactInput.value) contactInput.value = `@${currentUser.username}`;
   }
+  updateDevProfitDisplay();
 }
 
 // ==========================================
