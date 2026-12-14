@@ -102,14 +102,27 @@ async function connectPi() {
   }
 }
 
-function onIncompletePaymentFound(payment) {
+async function onIncompletePaymentFound(payment) {
   console.warn('Incomplete payment detected:', payment.identifier);
-  if (payment.transaction && payment.transaction.txid) {
-    fetch('/api/pi-complete', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ paymentId: payment.identifier, txid: payment.transaction.txid })
-    });
+  try {
+    if (payment.transaction && payment.transaction.txid) {
+      await fetch('/api/pi-complete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          paymentId: payment.identifier,
+          txid: payment.transaction.txid
+        })
+      });
+    } else if (payment.status && !payment.status.developer_approved) {
+      await fetch('/api/pi-approve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paymentId: payment.identifier })
+      });
+    }
+  } catch (err) {
+    console.error('Incomplete payment recovery error:', err);
   }
 }
 
