@@ -680,12 +680,10 @@ function renderPosCart() {
 }
 
 async function executePiPayment({ amount, memo, metadata, onSuccess }) {
-  if (!window.Pi) return alert('Pi SDK not detected. Please open in Pi Browser.');
-
   try {
-    const auth = await window.window.Pi.authenticate(['username', 'payments', 'wallet_address'], onIncompletePaymentFound);
-    currentUser = { uid: auth.user.uid, username: auth.user.username };
-    localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(currentUser));
+    await ensurePiSdkInitialized();
+    const auth = await window.Pi.authenticate(['username', 'payments', 'wallet_address'], onIncompletePaymentFound);
+    await exchangeTokenWithAppStudio(auth.accessToken);
     updateUserUI();
   } catch (authErr) {
     return alert('Please authorize Pi session first: ' + authErr.message);
