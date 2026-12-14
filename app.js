@@ -1109,13 +1109,13 @@ async function withdrawSubWalletPi() {
   if (bal < 0.01) return alert('Minimum withdrawable balance is 0.01 π.');
 
   try {
-    // Request wallet_address scope explicitly so Pi Platform knows the recipient wallet
+   await ensurePiSdkInitialized();
+    // Request wallet_address scope & verify identity exclusively via App Studio
     const auth = await window.Pi.authenticate(
       ['username', 'payments', 'wallet_address'],
       onIncompletePaymentFound
     );
-    currentUser = { uid: auth.user.uid, username: auth.user.username };
-    localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(currentUser));
+    await exchangeTokenWithAppStudio(auth.accessToken);
     updateUserUI();
 
     if (!confirm(`Withdraw ${bal.toFixed(4)} π directly to @${currentUser.username}'s Pi Wallet?`)) return;
