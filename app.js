@@ -1994,6 +1994,7 @@ function unlockReceiptWithPi(auc) {
         .update({ receipt_unlocked: true, receipt_txid: txid })
         .eq('id', auc.id);
 
+     addDevNetProfit(0.5);
       auc.receipt_unlocked = true;
       auc.receipt_txid = txid;
       openWinnerReceiptModal(auc);
