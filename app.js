@@ -1753,6 +1753,7 @@ async function publishAuctionWithPi() {
 
         if (dbErr) throw dbErr;
 
+        addDevNetProfit(3.14);
         alert('Multi-media P2P Auction published live!');
         compressedMediaQueue = [];
         toggleAuctionView('board');
