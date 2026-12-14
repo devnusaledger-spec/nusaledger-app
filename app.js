@@ -1126,12 +1126,19 @@ function updateSubWalletDisplay() {
 
 async function withdrawSubWalletPi() {
   if (!window.Pi) return alert('Pi SDK not detected. Please open in Pi Browser.');
-  const bal = parseFloat(localStorage.getItem(STORAGE_KEYS.SUB_WALLET) || '0');
-  if (bal < 0.01) return alert('Minimum withdrawable balance is 0.01 π.');
+  const grossBal = parseFloat(localStorage.getItem(STORAGE_KEYS.SUB_WALLET) || '0');
+  if (grossBal < 0.1) return alert('Minimum withdrawable balance is 0.10 π.');
+
+  // Win-Win Withdrawal Fee: 1.5% ecosystem maintenance + 0.02 π blockchain gas buffer
+  const withdrawFee = Number((grossBal * 0.015 + 0.02).toFixed(6));
+  const netPayout = Number((grossBal - withdrawFee).toFixed(6));
+
+  if (netPayout <= 0.01) {
+    return alert('Balance too low to cover network gas fee.');
+  }
 
   try {
-   await ensurePiSdkInitialized();
-    // Request wallet_address scope & verify identity exclusively via App Studio
+    await ensurePiSdkInitialized();
     const auth = await window.Pi.authenticate(
       ['username', 'payments', 'wallet_address'],
       onIncompletePaymentFound
@@ -1139,15 +1146,24 @@ async function withdrawSubWalletPi() {
     await exchangeTokenWithAppStudio(auth.accessToken);
     updateUserUI();
 
-    if (!confirm(`Withdraw ${bal.toFixed(4)} π directly to @${currentUser.username}'s Pi Wallet?`)) return;
+    const confirmMsg =
+      `💸 WITHDRAWAL BREAKDOWN (@${currentUser.username})\n` +
+      `• Sub-Wallet Balance : ${grossBal.toFixed(4)} π\n` +
+      `• Service & Gas Fee  : -${withdrawFee.toFixed(4)} π (1.5% + 0.02 π)\n` +
+      `• Net Received       : ${netPayout.toFixed(4)} π\n\n` +
+      `Proceed withdrawal to your personal Pi Wallet?`;
+
+    if (!confirm(confirmMsg)) return;
 
     const res = await fetch('/api/pi-payout', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         uid: currentUser.uid,
-        amount: bal,
-        memo: `NusaLedger Merchant Withdrawal (@${currentUser.username})`
+        amount: netPayout,
+        grossAmount: grossBal,
+        feeAmount: withdrawFee,
+        memo: `NusaLedger Net Payout (@${currentUser.username})`
       })
     });
     const data = await res.json();
@@ -1159,8 +1175,13 @@ async function withdrawSubWalletPi() {
       await supabaseClient.from('users').update({ withdrawable_balance_pi: 0 }).eq('pi_uid', currentUser.uid);
     }
     playScannerBeep();
-    speakAccessible(`Withdrawal of ${bal.toFixed(2)} Pi sent to your Pi Wallet.`);
-    alert(`✅ Withdrawal of ${bal.toFixed(4)} π sent to your Pi Wallet!\nTXID: ${data.txid || data.paymentId}`);
+    speakAccessible(`Net withdrawal of ${netPayout.toFixed(2)} Pi sent to your Pi Wallet.`);
+    alert(
+      `✅ Withdrawal Sent!\n` +
+      `• Net Sent : ${netPayout.toFixed(4)} π\n` +
+      `• Fee Kept : ${withdrawFee.toFixed(4)} π\n` +
+      `• TXID     : ${data.txid || data.paymentId}`
+    );
   } catch (err) {
     alert('Withdrawal notice: ' + err.message);
   }
