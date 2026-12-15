@@ -1110,73 +1110,22 @@ function copyPosReceiptText() {
   navigator.clipboard.writeText(txt).then(() => alert('Retail receipt copied! Ready to send to buyer.'));
 }
 
-async function exportCanvasForPiBrowser(canvas, fileName, previewAnchorEl, previewContainerId) {
-  const dataUrl = canvas.toDataURL('image/png');
-
-  // 1. Try native Android/iOS Share Sheet (works seamlessly in Pi Browser to send to WhatsApp/Gallery)
-  try {
-    const res = await fetch(dataUrl);
-    const blob = await res.blob();
-    const file = new File([blob], fileName, { type: 'image/png' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      await navigator.share({
-        files: [file],
-        title: fileName
-      });
-      return;
-    }
-  } catch (e) {
-    // User cancelled share sheet or WebView blocked file share -> fallback to Long-Press Preview
-  }
-
-  // 2. Trigger standard browser download (for Desktop / Chrome)
-  const link = document.createElement('a');
-  link.download = fileName;
-  link.href = dataUrl;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-
-  // 3. Render Long-Press Save Image Preview directly inside modal for Pi Browser WebView
-  if (previewAnchorEl) {
-    let previewBox = document.getElementById(previewContainerId);
-    if (!previewBox) {
-      previewBox = document.createElement('div');
-      previewBox.id = previewContainerId;
-      previewBox.className = 'mt-2.5 p-2.5 bg-slate-100 rounded-xl border border-slate-300 text-center space-y-1.5';
-      previewAnchorEl.parentNode.insertBefore(previewBox, previewAnchorEl.nextSibling);
-    }
-    previewBox.innerHTML = `
-      <p class="text-[11px] font-bold text-indigo-900">📸 PNG Ready! Long-press image below to Save / Share:</p>
-      <img src="${dataUrl}" alt="Receipt PNG" class="mx-auto rounded-lg border border-slate-300 max-h-56 shadow-sm" />
-    `;
-  }
-}
-
-async function downloadPosReceiptPng() {
+async function sharePosReceiptText() {
   const textBox = document.getElementById('posReceiptTextBox');
   if (!textBox) return;
   const txt = textBox.innerText;
-  const lines = txt.split('\n');
-  const canvas = document.getElementById('posReceiptCanvas');
-  canvas.height = Math.max(480, lines.length * 26 + 80);
-  const ctx = canvas.getContext('2d');
-
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.strokeStyle = '#cbd5e1';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(12, 12, canvas.width - 24, canvas.height - 24);
-
-  ctx.fillStyle = '#0f172a';
-  ctx.font = 'bold 18px monospace';
-  lines.forEach((line, idx) => {
-    ctx.fillText(line, 36, 52 + idx * 25);
-  });
-
-  const fileName = `NusaLedger-POS-${lastGeneratedPosReceipt ? lastGeneratedPosReceipt.id : Date.now()}.png`;
-  await exportCanvasForPiBrowser(canvas, fileName, textBox, 'posPngPreviewBox');
-  speakAccessible('Receipt PNG ready.');
+  if (navigator.share) {
+    try {
+      await navigator.share({
+        title: 'NusaLedger POS Receipt',
+        text: txt
+      });
+      return;
+    } catch (e) {
+      // Fallback to copy if share sheet dismissed
+    }
+  }
+  copyPosReceiptText();
 }
 
 async function printThermalBluetooth() {
