@@ -1578,10 +1578,8 @@ function downloadCreditReceiptPng(id) {
   ctx.font = 'bold 16px sans-serif';
   ctx.fillText('Official Digital Proof of Micro-Credit Installment', 50, 475);
 
-  const link = document.createElement('a');
-  link.download = `Installment-${item.borrower_name.replace(/\s+/g, '_')}-${item.paid_tenor}.png`;
-  link.href = canvas.toDataURL('image/png');
-  link.click();
+ const fileName = `Installment-${item.borrower_name.replace(/\s+/g, '_')}-${item.paid_tenor}.png`;
+  exportCanvasForPiBrowser(canvas, fileName, document.getElementById('creditReceiptSummary'), 'creditPngPreviewBox');
 }
 
 function renderInstallmentCards(list) {
