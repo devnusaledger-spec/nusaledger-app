@@ -2074,10 +2074,8 @@ function downloadReceiptPng(auc) {
   ctx.font = '14px sans-serif';
   ctx.fillText('Notice: Strictly Peer-to-Peer (P2P). Arrange final payment & handover directly with seller.', 50, 380);
 
-  const link = document.createElement('a');
-  link.download = `NusaLedger-Receipt-${auc.id.slice(0, 8)}.png`;
-  link.href = canvas.toDataURL('image/png');
-  link.click();
+ const fileName = `NusaLedger-Receipt-${auc.id.slice(0, 8)}.png`;
+  exportCanvasForPiBrowser(canvas, fileName, document.getElementById('receiptContent'), 'auctionPngPreviewBox');
 }
 
 // ==========================================
