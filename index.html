@@ -287,14 +287,14 @@
 
     <!-- TAB 4: P2P AUCTION (LELANG MANDIRI MULTI-MEDIA + ANTI-SNIPING) -->
     <section id="tab-auction" class="hidden space-y-4">
-      <!-- Sub-toggle Create vs Live Board -->
+     <!-- Sub-toggle Create vs Live Board -->
       <div class="flex bg-slate-200/80 p-1 rounded-xl text-xs font-bold">
-        <button id="subAucBoardBtn" onclick="toggleAuctionView('board')" class="flex-1 py-2 rounded-lg bg-white text-indigo-900 shadow-sm">Live P2P Auctions</button>
-        <button id="subAucCreateBtn" onclick="toggleAuctionView('create')" class="flex-1 py-2 rounded-lg text-slate-600">+ List Auction (3.14 π)</button>
+        <button id="subAucBoardBtn" data-i18n="auc_board_btn" onclick="toggleAuctionView('board')" class="flex-1 py-2 rounded-lg bg-white text-indigo-900 shadow-sm">Live P2P Auctions</button>
+        <button id="subAucCreateBtn" data-i18n="auc_create_btn" onclick="toggleAuctionView('create')" class="flex-1 py-2 rounded-lg text-slate-600">+ List Auction (3.14 π)</button>
       </div>
 
       <!-- P2P Disclaimer Banner -->
-      <div class="bg-amber-50 border border-amber-300 rounded-xl p-3 text-[11px] text-amber-900 leading-relaxed">
+      <div data-i18n="auc_rules" class="bg-amber-50 border border-amber-300 rounded-xl p-3 text-[11px] text-amber-900 leading-relaxed">
         <strong>P2P Auction Rules:</strong> Strictly Peer-to-Peer between Pioneers. Features <strong>Anti-Sniping (+2 min auto-extend)</strong> on last-minute bids. Final settlement and delivery are arranged directly with the seller's Pi handle.
       </div>
 
