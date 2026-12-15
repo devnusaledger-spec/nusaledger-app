@@ -334,17 +334,125 @@ function startVoiceCommand() {
   rec.start();
 }
 
-function playScannerBeep() {
+let isSoundEnabled = localStorage.getItem(STORAGE_KEYS.SOUND_ON) !== 'false';
+let soundVolumeLevel = localStorage.getItem(STORAGE_KEYS.SOUND_VOL) || 'HIGH';
+let sharedAudioCtx = null;
+
+function getAudioGainValue() {
+  if (soundVolumeLevel === 'LOW') return 0.12;
+  if (soundVolumeLevel === 'MEDIUM') return 0.35;
+  return 0.75; // HIGH
+}
+
+function playScannerBeep(freq = 1046.5, durationSec = 0.13) {
+  if (!isSoundEnabled) return;
   try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const osc = ctx.createOscillator();
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
+    if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume();
+
+    const osc = sharedAudioCtx.createOscillator();
+    const gain = sharedAudioCtx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(1046.5, ctx.currentTime);
-    osc.connect(ctx.destination);
+    osc.frequency.setValueAtTime(freq, sharedAudioCtx.currentTime);
+    gain.gain.setValueAtTime(getAudioGainValue(), sharedAudioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, sharedAudioCtx.currentTime + durationSec);
+
+    osc.connect(gain);
+    gain.connect(sharedAudioCtx.destination);
     osc.start();
-    osc.stop(ctx.currentTime + 0.12);
-    if (navigator.vibrate) navigator.vibrate(60);
+    osc.stop(sharedAudioCtx.currentTime + durationSec);
+    if (navigator.vibrate) navigator.vibrate(55);
   } catch (e) {}
+}
+
+function updateSoundControlUI() {
+  const toggleBtn = document.getElementById('soundMasterToggle');
+  const statusSub = document.getElementById('soundStatusSub');
+  const statusIcon = document.getElementById('soundStatusIcon');
+  const stateBox = document.getElementById('audioEngineStateText');
+
+  if (toggleBtn) {
+    toggleBtn.className = isSoundEnabled
+      ? 'w-12 h-6 rounded-full bg-purple-600 p-0.5 transition-colors flex items-center justify-end'
+      : 'w-12 h-6 rounded-full bg-slate-600 p-0.5 transition-colors flex items-center justify-start';
+  }
+  if (statusIcon) {
+    statusIcon.innerText = isSoundEnabled ? '🔊' : '🔇';
+    statusIcon.className = isSoundEnabled
+      ? 'w-9 h-9 rounded-full bg-purple-500/20 text-purple-400 flex items-center justify-center text-base'
+      : 'w-9 h-9 rounded-full bg-rose-500/20 text-rose-400 flex items-center justify-center text-base';
+  }
+  if (statusSub) {
+    statusSub.innerText = isSoundEnabled
+      ? 'ON — scanner & payment sounds enabled'
+      : 'OFF — sounds muted';
+    statusSub.className = isSoundEnabled
+      ? 'text-[11px] text-emerald-400 font-semibold'
+      : 'text-[11px] text-rose-400 font-semibold';
+  }
+  if (stateBox) {
+    stateBox.innerText = isSoundEnabled
+      ? `Audio: unlocked (${soundVolumeLevel}) • state: running`
+      : 'Audio: muted';
+    stateBox.className = isSoundEnabled ? 'text-emerald-400' : 'text-slate-400';
+  }
+
+  ['LOW', 'MEDIUM', 'HIGH'].forEach(lvl => {
+    const btn = document.getElementById(`volBtn-${lvl}`);
+    if (!btn) return;
+    btn.className =
+      lvl === soundVolumeLevel
+        ? 'py-2 rounded-xl text-xs font-bold bg-purple-600 text-white shadow-sm'
+        : 'py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200';
+  });
+}
+
+function toggleSoundMaster() {
+  isSoundEnabled = !isSoundEnabled;
+  localStorage.setItem(STORAGE_KEYS.SOUND_ON, String(isSoundEnabled));
+  updateSoundControlUI();
+  if (isSoundEnabled) {
+    playScannerBeep(880, 0.12);
+    setTimeout(() => playScannerBeep(1174.66, 0.16), 130);
+  }
+}
+
+function setSoundVolume(level) {
+  soundVolumeLevel = level;
+  localStorage.setItem(STORAGE_KEYS.SOUND_VOL, level);
+  updateSoundControlUI();
+  if (isSoundEnabled) playScannerBeep(1046.5, 0.14);
+}
+
+function testSoundBeep() {
+  if (!isSoundEnabled) {
+    isSoundEnabled = true;
+    localStorage.setItem(STORAGE_KEYS.SOUND_ON, 'true');
+    updateSoundControlUI();
+  }
+  playScannerBeep(987.77, 0.11);
+  setTimeout(() => playScannerBeep(1318.51, 0.18), 120);
+  const stateBox = document.getElementById('audioEngineStateText');
+  if (stateBox) {
+    stateBox.innerText = `Beep played (${soundVolumeLevel}) • state: running`;
+  }
+}
+
+function applySavedDarkNightTheme() {
+  const saved = localStorage.getItem(STORAGE_KEYS.THEME);
+  const isDark = saved === null ? true : saved === 'true'; // Default ON (Dark Obsidian)
+  document.body.classList.toggle('dark-night', isDark);
+  const btn = document.getElementById('themeToggleBtn');
+  if (btn) btn.innerText = isDark ? '🌙' : '☀️';
+}
+
+function toggleDarkNightMode() {
+  const nextDark = !document.body.classList.contains('dark-night');
+  document.body.classList.toggle('dark-night', nextDark);
+  localStorage.setItem(STORAGE_KEYS.THEME, String(nextDark));
+  const btn = document.getElementById('themeToggleBtn');
+  if (btn) btn.innerText = nextDark ? '🌙' : '☀️';
 }
 
 async function computePostQuantumSeal(payloadString) {
