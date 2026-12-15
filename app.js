@@ -1786,6 +1786,9 @@ function renderAuctionMediaBlock(auc) {
 async function loadPublicAuctions() {
   const feed = document.getElementById('auctionFeed');
   if (!supabaseClient) return;
+  if (feed) {
+    feed.innerHTML = '<p class="text-xs text-indigo-700 font-semibold text-center py-6 animate-pulse">↻ Syncing live P2P auctions...</p>';
+  }
 
   const { data, error } = await supabaseClient
     .from('auctions')
