@@ -13,8 +13,11 @@ const STORAGE_KEYS = {
   SUB_WALLET: 'nusaledger_subwallet_v1',
   WITHDRAW_HISTORY: 'nusaledger_withdraw_history_v1',
   DEV_PROFIT: 'nusaledger_dev_profit_v1',
-  USER: 'nusaledger_user_v1',
-  SANDBOX: 'nusaledger_sandbox_mode'
+ USER: 'nusaledger_user_v1',
+  SANDBOX: 'nusaledger_sandbox_mode',
+  THEME: 'nusaledger_dark_night_v1',
+  SOUND_ON: 'nusaledger_sound_on_v1',
+  SOUND_VOL: 'nusaledger_sound_vol_v1'
 };
 
 let posCart = [];
