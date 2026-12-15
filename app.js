@@ -1461,12 +1461,12 @@ function openCreditReceiptModal(id) {
     ? logs.map(l => `<div class="flex justify-between border-b border-slate-200/70 pb-1"><span>#${l.seq} • ${new Date(l.paid_at).toLocaleDateString()}</span><span class="font-bold text-emerald-700">+${l.amount_pi} π</span></div>`).join('')
     : '<p class="text-slate-400">No installment payments recorded yet.</p>';
 
-  document.getElementById('creditReceiptActions').innerHTML = `
-    <button onclick="downloadCreditReceiptPng('${item.id}')" class="py-2.5 px-3 rounded-xl bg-indigo-900 text-white font-bold text-xs">
-      ⬇️ Save PNG Receipt
+ document.getElementById('creditReceiptActions').innerHTML = `
+    <button onclick="shareCreditReceiptText('${item.id}')" class="py-2.5 px-3 rounded-xl bg-indigo-900 text-white font-bold text-xs">
+      📤 Share Receipt
     </button>
     <button onclick="copyCreditReceiptText('${item.id}')" class="py-2.5 px-3 rounded-xl bg-emerald-600 text-white font-bold text-xs">
-      📋 Copy Text Share
+      📋 Copy Text
     </button>
   `;
 
@@ -1477,11 +1477,11 @@ function closeCreditModal() {
   document.getElementById('creditReceiptModal').classList.add('hidden');
 }
 
-function copyCreditReceiptText(id) {
+function getCreditReceiptFormattedText(id) {
   const item = getLocalList(STORAGE_KEYS.CREDIT).find(c => c.id === id);
-  if (!item) return;
+  if (!item) return null;
   const remaining = Number(Math.max(0, item.principal_pi - item.paid_pi).toFixed(4));
-  const text = [
+  return [
     `=== NUSALEDGER INSTALLMENT RECEIPT ===`,
     `Card ID   : ${item.id}`,
     `Member    : ${item.borrower_name} (${item.business_type})`,
@@ -1492,43 +1492,29 @@ function copyCreditReceiptText(id) {
     `Date      : ${new Date().toLocaleString()}`,
     `Verified by NusaLedger Web3 Cooperative`
   ].join('\n');
+}
 
+function copyCreditReceiptText(id) {
+  const text = getCreditReceiptFormattedText(id);
+  if (!text) return;
   navigator.clipboard.writeText(text).then(() => alert('Installment receipt copied! Ready to paste & send to member.'));
 }
 
-function downloadCreditReceiptPng(id) {
-  const item = getLocalList(STORAGE_KEYS.CREDIT).find(c => c.id === id);
-  if (!item) return;
-  const remaining = Number(Math.max(0, item.principal_pi - item.paid_pi).toFixed(4));
-  const canvas = document.getElementById('creditReceiptCanvas');
-  const ctx = canvas.getContext('2d');
-
-  ctx.fillStyle = '#1e1b4b';
-  ctx.fillRect(0, 0, 800, 560);
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(24, 24, 752, 512);
-
-  ctx.fillStyle = '#1e1b4b';
-  ctx.font = 'bold 26px sans-serif';
-  ctx.fillText('NUSALEDGER — INSTALLMENT RECEIPT', 50, 75);
-
-  ctx.fillStyle = '#334155';
-  ctx.font = '19px monospace';
-  ctx.fillText(`Card ID     : ${item.id}`, 50, 130);
-  ctx.fillText(`Member Name : ${item.borrower_name}`, 50, 170);
-  ctx.fillText(`Business    : ${item.business_type}`, 50, 210);
-  ctx.fillText(`Installment : ${item.paid_tenor} of ${item.total_tenor} (${item.frequency})`, 50, 250);
-  ctx.fillText(`Total Paid  : ${item.paid_pi} Pi`, 50, 290);
-  ctx.fillText(`Remaining   : ${remaining} Pi`, 50, 330);
-  ctx.fillText(`Status      : ${item.status}`, 50, 370);
-  ctx.fillText(`Timestamp   : ${new Date().toLocaleString()}`, 50, 410);
-
-  ctx.fillStyle = '#059669';
-  ctx.font = 'bold 16px sans-serif';
-  ctx.fillText('Official Digital Proof of Micro-Credit Installment', 50, 475);
-
- const fileName = `Installment-${item.borrower_name.replace(/\s+/g, '_')}-${item.paid_tenor}.png`;
-  exportCanvasForPiBrowser(canvas, fileName, document.getElementById('creditReceiptSummary'), 'creditPngPreviewBox');
+async function shareCreditReceiptText(id) {
+  const text = getCreditReceiptFormattedText(id);
+  if (!text) return;
+  if (navigator.share) {
+    try {
+      await navigator.share({
+        title: 'NusaLedger Installment Receipt',
+        text
+      });
+      return;
+    } catch (e) {
+      // Fallback to copy
+    }
+  }
+  copyCreditReceiptText(id);
 }
 
 function renderInstallmentCards(list) {
