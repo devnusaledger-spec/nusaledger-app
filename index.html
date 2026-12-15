@@ -643,25 +643,25 @@
   <!-- Bottom Navigation Bar (Mobile-First) -->
   <nav class="fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 px-2 py-1.5 shadow-lg">
     <div class="max-w-lg mx-auto grid grid-cols-5 gap-1 text-center">
-      <button onclick="switchTab('dashboard')" id="nav-dashboard" class="nav-item flex flex-col items-center py-1 rounded-xl text-indigo-900 font-bold">
+     <button onclick="switchTab('dashboard')" id="nav-dashboard" class="nav-item flex flex-col items-center py-1 rounded-xl text-indigo-900 font-bold">
         <span class="text-lg">📊</span>
-        <span class="text-[10px] mt-0.5">Dashboard</span>
+        <span data-i18n="nav_dash" class="text-[10px] mt-0.5">Dashboard</span>
       </button>
       <button onclick="switchTab('pos')" id="nav-pos" class="nav-item flex flex-col items-center py-1 rounded-xl text-slate-500 font-medium">
         <span class="text-lg">🧾</span>
-        <span class="text-[10px] mt-0.5">POS</span>
+        <span data-i18n="nav_pos" class="text-[10px] mt-0.5">POS</span>
       </button>
       <button onclick="switchTab('credit')" id="nav-credit" class="nav-item flex flex-col items-center py-1 rounded-xl text-slate-500 font-medium">
         <span class="text-lg">💳</span>
-        <span class="text-[10px] mt-0.5">Credit</span>
+        <span data-i18n="nav_cred" class="text-[10px] mt-0.5">Credit</span>
       </button>
       <button onclick="switchTab('auction')" id="nav-auction" class="nav-item flex flex-col items-center py-1 rounded-xl text-slate-500 font-medium">
         <span class="text-lg">🔨</span>
-        <span class="text-[10px] mt-0.5">Auction</span>
+        <span data-i18n="nav_auc" class="text-[10px] mt-0.5">Auction</span>
       </button>
       <button onclick="switchTab('info')" id="nav-info" class="nav-item flex flex-col items-center py-1 rounded-xl text-slate-500 font-medium">
         <span class="text-lg">⚙️</span>
-        <span class="text-[10px] mt-0.5">Info</span>
+        <span data-i18n="nav_info" class="text-[10px] mt-0.5">Info</span>
       </button>
     </div>
   </nav>
