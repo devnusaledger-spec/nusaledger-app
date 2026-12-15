@@ -2217,6 +2217,8 @@ function toggleLang() {
 
 // Boot
 window.addEventListener('DOMContentLoaded', async () => {
+  applySavedDarkNightTheme();
+  updateSoundControlUI();
   ensurePiSdkInitialized().catch(err => console.warn('Pi SDK init notice:', err.message));
   updateUserUI();
   refreshDashboardStats();
