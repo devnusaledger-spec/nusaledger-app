@@ -15,32 +15,87 @@
     body { -webkit-tap-highlight-color: transparent; font-family: system-ui, -apple-system, sans-serif; }
     .safe-bottom { padding-bottom: calc(4.75rem + env(safe-area-inset-bottom)); }
     .hide-scrollbar::-webkit-scrollbar { display: none; }
-    /* High-Contrast & Large-Text Mode for Low-Vision / Blind Accessibility */
-    body.hc-mode { background-color: #000000 !important; color: #fde047 !important; font-size: 118% !important; }
-    body.hc-mode header, body.hc-mode nav, body.hc-mode .bg-white, body.hc-mode .bg-slate-50 {
-      background-color: #09090b !important; color: #fde047 !important; border-color: #facc15 !important;
+   /* High-Contrast Obsidian Night Mode (Dragon Legend Inspired) */
+    body.dark-night {
+      background-color: #0d0e14 !important;
+      color: #f1f5f9 !important;
     }
-    body.hc-mode .text-slate-900, body.hc-mode .text-slate-800, body.hc-mode .text-slate-700, body.hc-mode .text-slate-600, body.hc-mode .text-slate-500 {
-      color: #fef08a !important;
+    body.dark-night header,
+    body.dark-night nav {
+      background-color: rgba(18, 20, 30, 0.96) !important;
+      border-color: #272a3d !important;
     }
-    body.hc-mode input, body.hc-mode select, body.hc-mode textarea {
-      background-color: #18181b !important; color: #ffffff !important; border-color: #facc15 !important;
+    body.dark-night .bg-white {
+      background-color: #161822 !important;
+      border-color: #282b3e !important;
+      color: #f8fafc !important;
+    }
+    body.dark-night .bg-slate-50,
+    body.dark-night .bg-slate-100,
+    body.dark-night .bg-slate-200\/80 {
+      background-color: #1e2130 !important;
+      border-color: #2e3248 !important;
+      color: #e2e8f0 !important;
+    }
+    body.dark-night .text-slate-900,
+    body.dark-night .text-slate-800,
+    body.dark-night .text-indigo-950,
+    body.dark-night .text-indigo-900 {
+      color: #f8fafc !important;
+    }
+    body.dark-night .text-slate-700,
+    body.dark-night .text-slate-600 {
+      color: #cbd5e1 !important;
+    }
+    body.dark-night .text-slate-500,
+    body.dark-night .text-slate-400 {
+      color: #94a3b8 !important;
+    }
+    body.dark-night .border-slate-200,
+    body.dark-night .border-slate-100,
+    body.dark-night .border-slate-300 {
+      border-color: #2b2f45 !important;
+    }
+    body.dark-night input,
+    body.dark-night select,
+    body.dark-night textarea {
+      background-color: #10121b !important;
+      color: #ffffff !important;
+      border-color: #363b54 !important;
+    }
+    body.dark-night .bg-indigo-900 {
+      background-color: #7c3aed !important;
+      color: #ffffff !important;
+    }
+    body.dark-night .text-amber-600,
+    body.dark-night .text-amber-700 {
+      color: #fbbf24 !important;
+    }
+    body.dark-night #nav-dashboard.text-indigo-900,
+    body.dark-night #nav-pos.text-indigo-900,
+    body.dark-night #nav-credit.text-indigo-900,
+    body.dark-night #nav-auction.text-indigo-900,
+    body.dark-night #nav-info.text-indigo-900 {
+      color: #a78bfa !important;
     }
   </style>
 </head>
-<body class="bg-slate-50 text-slate-800 antialiased selection:bg-amber-200">
+<body class="dark-night bg-slate-50 text-slate-800 antialiased selection:bg-amber-400 selection:text-slate-950">
 
   <!-- Top App Bar -->
   <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3 flex items-center justify-between">
    <div class="flex items-center gap-2.5">
-      <img src="./logo-nusaledger.png" alt="NusaLedger Logo" class="w-9 h-9 rounded-xl object-cover shadow-sm border border-indigo-200/50" />
+      <img src="./logo-nusaledger.png" alt="NusaLedger Logo" class="w-9 h-9 rounded-xl object-cover shadow-sm border border-purple-500/40" />
       <div>
-        <h1 class="text-base font-bold text-slate-900 leading-tight">NusaLedger</h1>
-        <p id="envBadge" class="text-[11px] font-medium text-emerald-600">Pi Mainnet / Sandbox Ready</p>
+        <h1 class="text-base font-extrabold text-amber-400 leading-tight tracking-tight">NusaLedger</h1>
+        <p id="envBadge" class="text-[11px] font-medium text-emerald-400">Pi Mainnet / Sandbox Ready</p>
       </div>
     </div>
 
    <div class="flex items-center gap-1.5">
+      <button id="themeToggleBtn" onclick="toggleDarkNightMode()" title="Night / Day Contrast" class="px-2 py-1 text-xs font-bold rounded-lg border border-slate-200 bg-slate-100 text-slate-700">
+        🌙
+      </button>
       <button id="langToggle" onclick="toggleLang()" class="px-2 py-1 text-xs font-semibold rounded-lg border border-slate-200 bg-slate-100 text-slate-700">
         EN/ID
       </button>
@@ -49,7 +104,7 @@
       </button>
     </div>
   </header>
-
+  
   <!-- Main Workspace -->
   <main class="max-w-lg mx-auto px-4 pt-4 safe-bottom">
 
