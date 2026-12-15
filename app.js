@@ -1940,18 +1940,26 @@ function openWinnerReceiptModal(auc) {
 
   if (auc.receipt_unlocked) {
     actions.innerHTML = `
-      <button onclick='downloadReceiptPng(${JSON.stringify(auc).replace(/'/g, "&#39;")})' class="w-full py-2.5 rounded-xl bg-emerald-600 text-white font-bold text-xs">
-        ⬇️ Download Print-Ready Receipt (PNG)
-      </button>
+      <div class="grid grid-cols-2 gap-2">
+        <button onclick='shareAuctionReceiptText(${JSON.stringify(auc).replace(/'/g, "&#39;")})' class="py-2.5 px-3 rounded-xl bg-indigo-900 text-white font-bold text-xs">
+          📤 Share Receipt
+        </button>
+        <button onclick='copyAuctionReceiptText(${JSON.stringify(auc).replace(/'/g, "&#39;")})' class="py-2.5 px-3 rounded-xl bg-emerald-600 text-white font-bold text-xs">
+          📋 Copy Text
+        </button>
+      </div>
       <div class="pt-1">
-        <p class="text-[10px] text-slate-500 mb-1">Direct PiNet Receipt Link (Copy for Browser):</p>
-        <input type="text" readonly value="${pinetShareUrl}" onclick="this.select();document.execCommand('copy');" class="w-full px-2.5 py-1.5 text-[11px] bg-slate-100 border border-slate-300 rounded-lg font-mono" />
+        <div class="flex items-center justify-between mb-1">
+          <p class="text-[10px] text-slate-500">Direct PiNet Receipt Link:</p>
+          <button onclick="copyPinetReceiptUrl('${pinetShareUrl}')" class="text-[10px] font-bold text-indigo-800 underline">Copy Link</button>
+        </div>
+        <input type="text" readonly value="${pinetShareUrl}" onclick="copyPinetReceiptUrl('${pinetShareUrl}')" class="w-full px-2.5 py-1.5 text-[11px] bg-slate-100 border border-slate-300 rounded-lg font-mono text-slate-700" />
       </div>
     `;
   } else {
     actions.innerHTML = `
       <button onclick='unlockReceiptWithPi(${JSON.stringify(auc).replace(/'/g, "&#39;")})' class="w-full py-2.5 rounded-xl bg-amber-500 text-slate-950 font-extrabold text-xs">
-        Pay 0.50 π to Unlock & Download Official Receipt
+        Pay 0.50 π to Unlock Official Receipt
       </button>
     `;
   }
@@ -1961,6 +1969,47 @@ function openWinnerReceiptModal(auc) {
 
 function closeReceiptModal() {
   document.getElementById('receiptModal').classList.add('hidden');
+}
+
+function getAuctionReceiptFormattedText(auc) {
+  const winnerName = auc.highest_bidder_username ? `@${auc.highest_bidder_username}` : 'No Winner';
+  const pinetShareUrl = `https://nusaledger6935.pinet.com/?auction_receipt=${auc.id}`;
+  return [
+    `=== NUSALEDGER P2P AUCTION RECEIPT ===`,
+    `Auction ID : ${auc.id.slice(0, 8).toUpperCase()}`,
+    `Item       : ${auc.title}`,
+    `Seller     : ${auc.contact_handle}`,
+    `Winner     : ${winnerName}`,
+    `Winning Bid: ${auc.current_bid_pi} Pi`,
+    `Receipt TX : ${auc.receipt_txid || 'ON-CHAIN-VERIFIED'}`,
+    `Verify Link: ${pinetShareUrl}`,
+    `Strictly P2P Direct Handover & Settlement.`
+  ].join('\n');
+}
+
+function copyAuctionReceiptText(auc) {
+  const txt = getAuctionReceiptFormattedText(auc);
+  navigator.clipboard.writeText(txt).then(() => alert('✅ Winner receipt copied! Ready to send to seller/winner.'));
+}
+
+async function shareAuctionReceiptText(auc) {
+  const txt = getAuctionReceiptFormattedText(auc);
+  if (navigator.share) {
+    try {
+      await navigator.share({
+        title: `NusaLedger Winner Receipt - ${auc.title}`,
+        text: txt
+      });
+      return;
+    } catch (e) {
+      // Fallback to copy
+    }
+  }
+  copyAuctionReceiptText(auc);
+}
+
+function copyPinetReceiptUrl(url) {
+  navigator.clipboard.writeText(url).then(() => alert('✅ PiNet receipt link copied!'));
 }
 
 function unlockReceiptWithPi(auc) {
@@ -1974,45 +2023,12 @@ function unlockReceiptWithPi(auc) {
         .update({ receipt_unlocked: true, receipt_txid: txid })
         .eq('id', auc.id);
 
-     addDevNetProfit(0.5);
+      addDevNetProfit(0.5);
       auc.receipt_unlocked = true;
       auc.receipt_txid = txid;
       openWinnerReceiptModal(auc);
-      downloadReceiptPng(auc);
     }
   });
-}
-
-function downloadReceiptPng(auc) {
-  const canvas = document.getElementById('receiptCanvas');
-  const ctx = canvas.getContext('2d');
-
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(0, 0, 800, 520);
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(24, 24, 752, 472);
-
-  ctx.fillStyle = '#1e1b4b';
-  ctx.font = 'bold 26px sans-serif';
-  ctx.fillText('NUSALEDGER — OFFICIAL P2P AUCTION RECEIPT', 50, 75);
-
-  ctx.fillStyle = '#334155';
-  ctx.font = '18px monospace';
-  ctx.fillText(`Auction ID   : ${auc.id}`, 50, 130);
-  ctx.fillText(`Item Title   : ${auc.title}`, 50, 165);
-  ctx.fillText(`Winner       : @${auc.highest_bidder_username || 'N/A'}`, 50, 200);
-  ctx.fillText(`Winning Bid  : ${auc.current_bid_pi} Pi`, 50, 235);
-  ctx.fillText(`Seller Handle: ${auc.contact_handle}`, 50, 270);
-  ctx.fillText(`Receipt TXID : ${auc.receipt_txid || 'ON-CHAIN-VERIFIED'}`, 50, 305);
-
-  ctx.fillStyle = '#92400e';
-  ctx.font = '14px sans-serif';
-  ctx.fillText('Notice: Strictly Peer-to-Peer (P2P). Arrange final payment & handover directly with seller.', 50, 380);
-
-const link = document.createElement('a');
-  link.download = `NusaLedger-Receipt-${auc.id.slice(0, 8)}.png`;
-  link.href = canvas.toDataURL('image/png');
-  link.click();
 }
 
 // ==========================================
