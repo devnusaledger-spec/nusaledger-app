@@ -2051,6 +2051,11 @@ function switchTab(tabName) {
 
 function toggleLang() {
   currentLang = currentLang === 'en' ? 'id' : 'en';
+  const langBtn = document.getElementById('langToggle');
+  if (langBtn) {
+    langBtn.innerText = currentLang === 'id' ? '🇮🇩 ID' : '🇬🇧 EN';
+  }
+
   const dict = {
     en: {
       dash_welcome: 'Total On-Chain Pi Volume',
@@ -2058,8 +2063,18 @@ function toggleLang() {
       stat_manual: 'Off-Chain Ledger',
       stat_credit: 'Active Micro-Credit',
       recent_tx: 'Recent Ledger Activity',
-      pos_title: 'Hybrid Point of Sale',
-      pos_sub: 'Accept Pi Network on-chain payments (0.5% service fee) or log offline manual merchant records.'
+      pos_title: 'Minimarket & MSME POS',
+      cred_title: 'Micro-Credit & Installment Cards',
+      cred_sub: 'Track daily or weekly productive micro-enterprise installments locally and sync on demand.',
+      auc_board_btn: 'Live P2P Auctions',
+      auc_create_btn: '+ List Auction (3.14 π)',
+      auc_rules: 'P2P Auction Rules: Strictly Peer-to-Peer between Pioneers. Features Anti-Sniping (+2 min auto-extend) on last-minute bids. Final settlement and delivery are arranged directly with the seller\'s Pi handle.',
+      info_title: 'Account & Network Mode',
+      nav_dash: 'Dashboard',
+      nav_pos: 'POS',
+      nav_cred: 'Credit',
+      nav_auc: 'Auction',
+      nav_info: 'Info'
     },
     id: {
       dash_welcome: 'Total Volume Pi On-Chain',
@@ -2067,8 +2082,18 @@ function toggleLang() {
       stat_manual: 'Catatan Manual',
       stat_credit: 'Piutang Mikro Aktif',
       recent_tx: 'Aktivitas Kasir Terbaru',
-      pos_title: 'Kasir Hibrida (Pi + Manual)',
-      pos_sub: 'Terima pembayaran Pi on-chain (biaya layanan 0,5%) atau catat transaksi manual harian.'
+      pos_title: 'Kasir Minimarket & UMKM',
+      cred_title: 'Kartu Piutang & Angsuran Mikro',
+      cred_sub: 'Catat angsuran modal kerja harian/mingguan secara lokal dan sinkronkan ke cloud kapan saja.',
+      auc_board_btn: 'Papan Lelang P2P',
+      auc_create_btn: '+ Pasang Lelang (3.14 π)',
+      auc_rules: 'Aturan Lelang P2P: Transaksi langsung antar-Pioneer (Peer-to-Peer). Dilengkapi Anti-Sniping (+2 menit otomatis) pada tawaran menit akhir. Serah terima barang/NFT dilakukan langsung dengan penjual.',
+      info_title: 'Akun & Mode Jaringan',
+      nav_dash: 'Beranda',
+      nav_pos: 'Kasir',
+      nav_cred: 'Piutang',
+      nav_auc: 'Lelang',
+      nav_info: 'Info'
     }
   };
 
