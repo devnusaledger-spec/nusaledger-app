@@ -2076,8 +2076,23 @@ function toggleLang() {
 }
 
 // Boot
-window.addEventListener('DOMContentLoaded', () => {
+window.addEventListener('DOMContentLoaded', async () => {
   ensurePiSdkInitialized().catch(err => console.warn('Pi SDK init notice:', err.message));
   updateUserUI();
   refreshDashboardStats();
+
+  // Auto-open P2P Auction Winner Receipt if accessed via PiNet share link
+  const params = new URLSearchParams(window.location.search);
+  const sharedAuctionId = params.get('auction_receipt');
+  if (sharedAuctionId && supabaseClient) {
+    switchTab('auction');
+    const { data: sharedAuc } = await supabaseClient
+      .from('auctions')
+      .select('*')
+      .eq('id', sharedAuctionId)
+      .single();
+    if (sharedAuc) {
+      openWinnerReceiptModal(sharedAuc);
+    }
+  }
 });
