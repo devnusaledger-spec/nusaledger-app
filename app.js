@@ -1470,6 +1470,7 @@ function renderRecentTransactions(txs) {
 // 5. MICRO-CREDIT & INSTALLMENT CARDS (WITH RECEIPT & LOGS)
 // ==========================================
 function speakAccessible(text) {
+  if (!isSoundEnabled) return;
   if ('speechSynthesis' in window) {
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(text);
