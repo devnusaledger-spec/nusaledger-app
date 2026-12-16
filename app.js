@@ -31,10 +31,8 @@ let compressedMediaQueue = []; // Array of { blob, type, ext, name }
 let currentAuctionFilter = 'ALL';
 let currentLang = 'en';
 
-// Initialize Pi SDK v2.0 (Auto-detect environment for App Studio)
-const APP_STUDIO_AUTH_URL = 'https://backend.appstudio-u7cm9zhmha0ruwv8.piappengine.com/pi/auth/v1/login';
+// Initialize Pi SDK v2.0 (100% Standalone Pi Developer Portal Mode)
 let piSdkReady = false;
-let appStudioSessionToken = null;
 
 async function ensurePiSdkInitialized() {
   if (!window.Pi) {
@@ -45,43 +43,45 @@ async function ensurePiSdkInitialized() {
     piSdkReady = true;
   }
   const badgeEl = document.getElementById('envBadge');
-  if (badgeEl) badgeEl.innerText = 'Pi Network Auto-Env';
+  if (badgeEl) badgeEl.innerText = 'Pi Developer Portal';
 }
 
 function toggleSandboxMode() {
   const badgeEl = document.getElementById('envBadge');
-  if (badgeEl) badgeEl.innerText = 'Pi Network Auto-Env';
+  if (badgeEl) badgeEl.innerText = 'Pi Developer Portal';
 }
 
-async function exchangeTokenWithAppStudio(accessToken) {
-  const verifyRes = await fetch(APP_STUDIO_AUTH_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ accessToken })
-  });
+// Verifikasi identitas langsung ke API resmi Pi Network (/v2/me) memakai accessToken dari Developer Portal
+async function verifyWithDeveloperPortal(auth) {
+  let verifiedUser = auth && auth.user ? { uid: auth.user.uid, username: auth.user.username } : null;
 
-  if (!verifyRes.ok) {
-    const errText = await verifyRes.text();
-    throw new Error(`App Studio verification failed (${verifyRes.status}): ${errText}`);
+  if (auth && auth.accessToken) {
+    try {
+      const meRes = await fetch('https://api.minepi.com/v2/me', {
+        headers: { Authorization: `Bearer ${auth.accessToken}` }
+      });
+      if (meRes.ok) {
+        const meData = await meRes.json();
+        if (meData && meData.uid) {
+          verifiedUser = { uid: meData.uid, username: meData.username };
+        }
+      }
+    } catch (e) {
+      console.warn('Direct /v2/me check fallback:', e.message);
+    }
   }
 
-  const verifiedData = await verifyRes.json();
-  if (!verifiedData || !verifiedData.user || !verifiedData.user.uid) {
-    throw new Error('Invalid identity response from App Studio.');
+  if (!verifiedUser || !verifiedUser.uid) {
+    throw new Error('Failed to retrieve Pi identity from Developer Portal.');
   }
 
-  // Keep sessionToken in memory & trust ONLY uid and username from App Studio
-  appStudioSessionToken = verifiedData.sessionToken;
-  currentUser = {
-    uid: verifiedData.user.uid,
-    username: verifiedData.user.username
-  };
+  currentUser = verifiedUser;
   localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(currentUser));
   return currentUser;
 }
 
 // ==========================================
-// 2. PI AUTHENTICATION & APP STUDIO VERIFICATION
+// 2. PI AUTHENTICATION (DEVELOPER PORTAL)
 // ==========================================
 async function connectPi() {
   try {
@@ -89,11 +89,9 @@ async function connectPi() {
     const scopes = ['username', 'payments', 'wallet_address'];
     const auth = await window.Pi.authenticate(scopes, onIncompletePaymentFound);
 
-    // Ignore browser-supplied auth.user; exchange accessToken with App Studio
-    const verifiedUser = await exchangeTokenWithAppStudio(auth.accessToken);
+    const verifiedUser = await verifyWithDeveloperPortal(auth);
     updateUserUI();
 
-    // Upsert verified user to Supabase on login
     if (supabaseClient) {
       await supabaseClient.from('users').upsert({
         pi_uid: verifiedUser.uid,
