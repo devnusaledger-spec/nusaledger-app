@@ -280,6 +280,22 @@ async function syncToCloud() {
       saveLocalList(STORAGE_KEYS.CREDIT, credits);
     }
 
+    // Sync Barcode Product Catalog to Cloud (Best-effort backup)
+    const products = getLocalList(STORAGE_KEYS.PRODUCTS);
+    if (products.length > 0) {
+      const prodPayload = products.map(p => ({
+        id: `${currentUser.uid}_${p.barcode}`,
+        pi_uid: currentUser.uid,
+        barcode: p.barcode,
+        name: p.name,
+        cost_pi: Number(p.cost_pi || 0),
+        price_pi: Number(p.price_pi || 0),
+        stock_qty: Number(p.stock_qty ?? 0),
+        updated_at: p.updated_at || new Date().toISOString()
+      }));
+      await supabaseClient.from('products').upsert(prodPayload).catch(() => {});
+    }
+
     document.getElementById('lastSyncTime').innerText = new Date().toLocaleTimeString();
     alert('Cloud sync completed successfully.');
   } catch (err) {
