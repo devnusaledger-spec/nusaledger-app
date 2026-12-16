@@ -1075,6 +1075,7 @@ async function finalizeCartSale({ method, paymentId = null, txid = null }) {
     }
   }
 
+ deductCatalogStock(posCart);
   posCart = [];
   document.getElementById('posCustomer').value = '';
   renderPosCart();
