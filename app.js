@@ -965,7 +965,7 @@ function renderPosCart() {
           <p class="text-[10px] text-slate-500">${item.price_pi} π × ${item.qty} = <strong class="text-amber-600">${lineTotal} π</strong></p>
         </div>
         <div class="flex items-center gap-1 shrink-0">
-          <button onclick="changeCartQty(${idx}, -1)" class="w-6 h-6 rounded bg-slate-200 font-bold">-</button>
+         <button onclick="changeCartQty(${idx}, -1)" class="w-6 h-6 rounded bg-slate-600 text-white font-bold">-</button>
           <button onclick="setCartQtyDirect(${idx})" title="Tap to type Qty" class="font-bold min-w-[26px] h-6 px-1 rounded bg-white border border-slate-300 text-center">${item.qty}</button>
           <button onclick="changeCartQty(${idx}, 1)" class="w-6 h-6 rounded bg-indigo-900 text-white font-bold">+</button>
           <button onclick="removeCartItem(${idx})" title="Remove Item" class="w-6 h-6 rounded bg-rose-600/20 text-rose-400 font-bold ml-0.5">✕</button>
