@@ -924,6 +924,25 @@ function changeCartQty(index, delta) {
   renderPosCart();
 }
 
+function setCartQtyDirect(index) {
+  const current = posCart[index];
+  if (!current) return;
+  const raw = prompt(`Enter quantity for "${current.name}":`, String(current.qty));
+  if (raw === null) return;
+  const num = parseInt(raw, 10);
+  if (isNaN(num) || num <= 0) {
+    posCart.splice(index, 1);
+  } else {
+    posCart[index].qty = num;
+  }
+  renderPosCart();
+}
+
+function removeCartItem(index) {
+  posCart.splice(index, 1);
+  renderPosCart();
+}
+
 function renderPosCart() {
   const container = document.getElementById('posCartList');
   if (!posCart.length) {
@@ -937,23 +956,24 @@ function renderPosCart() {
   let subtotal = 0;
   container.innerHTML = posCart
     .map((item, idx) => {
-      const lineTotal = item.price_pi * item.qty;
+      const lineTotal = Number((item.price_pi * item.qty).toFixed(4));
       subtotal += lineTotal;
       return `
       <div class="flex justify-between items-center bg-slate-50 px-2.5 py-1.5 rounded-lg">
         <div class="truncate pr-2">
           <p class="font-bold text-slate-800 truncate">${item.name}</p>
-          <p class="text-[10px] text-slate-500">${item.price_pi} π × ${item.qty}</p>
+          <p class="text-[10px] text-slate-500">${item.price_pi} π × ${item.qty} = <strong class="text-amber-600">${lineTotal} π</strong></p>
         </div>
-        <div class="flex items-center gap-1.5 shrink-0">
+        <div class="flex items-center gap-1 shrink-0">
           <button onclick="changeCartQty(${idx}, -1)" class="w-6 h-6 rounded bg-slate-200 font-bold">-</button>
-          <span class="font-bold w-4 text-center">${item.qty}</span>
+          <button onclick="setCartQtyDirect(${idx})" title="Tap to type Qty" class="font-bold min-w-[26px] h-6 px-1 rounded bg-white border border-slate-300 text-center">${item.qty}</button>
           <button onclick="changeCartQty(${idx}, 1)" class="w-6 h-6 rounded bg-indigo-900 text-white font-bold">+</button>
+          <button onclick="removeCartItem(${idx})" title="Remove Item" class="w-6 h-6 rounded bg-rose-600/20 text-rose-400 font-bold ml-0.5">✕</button>
         </div>
       </div>`;
     })
     .join('');
-
+  
   const fee = Number((subtotal * 0.005).toFixed(6));
   const total = Number((subtotal + fee).toFixed(6));
   document.getElementById('cartSubtotalText').innerText = `${subtotal.toFixed(4)} π`;
