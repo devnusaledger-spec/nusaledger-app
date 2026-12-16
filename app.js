@@ -573,12 +573,14 @@ function startBarcodeScanner(targetMode) {
   let lastScannedCode = '';
   let lastScanTime = 0;
 
+ const scanBoxSize = targetMode === 'PAY_INVOICE' ? { width: 230, height: 230 } : { width: 250, height: 180 };
+
   html5QrScanner
     .start(
       { facingMode: 'environment' },
       {
         fps: 12,
-        qrbox: { width: 250, height: 180 },
+        qrbox: scanBoxSize,
         experimentalFeatures: { useBarCodeDetectorIfSupported: true }
       },
       (decodedText) => {
