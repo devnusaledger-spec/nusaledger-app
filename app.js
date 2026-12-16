@@ -163,8 +163,7 @@ async function withdrawDevProfitPi() {
   try {
     await ensurePiSdkInitialized();
     const auth = await window.Pi.authenticate(['username', 'payments', 'wallet_address'], onIncompletePaymentFound);
-    await exchangeTokenWithAppStudio(auth.accessToken);
-
+   await verifyWithDeveloperPortal(auth);
     const res = await fetch('/api/pi-payout', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -985,7 +984,7 @@ async function executePiPayment({ amount, memo, metadata, onSuccess }) {
   try {
     await ensurePiSdkInitialized();
     const auth = await window.Pi.authenticate(['username', 'payments', 'wallet_address'], onIncompletePaymentFound);
-    await exchangeTokenWithAppStudio(auth.accessToken);
+    await verifyWithDeveloperPortal(auth);
     updateUserUI();
   } catch (authErr) {
     return alert('Please authorize Pi session first: ' + authErr.message);
@@ -1499,7 +1498,7 @@ async function withdrawSubWalletPi() {
       ['username', 'payments', 'wallet_address'],
       onIncompletePaymentFound
     );
-    await exchangeTokenWithAppStudio(auth.accessToken);
+   await verifyWithDeveloperPortal(auth);
     updateUserUI();
 
     const confirmMsg =
