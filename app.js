@@ -1217,11 +1217,11 @@ async function createCustomerQrInvoice() {
     created_at: new Date().toISOString()
   };
 
- // Pastikan profil merchant sudah terdaftar di tabel profiles agar lolos foreign key transactions_pi_uid_fkey
-  await supabaseClient.from('profiles').upsert({
+// Pastikan pi_uid merchant terdaftar di tabel induk 'users' sebelum insert ke 'transactions'
+  await supabaseClient.from('users').upsert({
     pi_uid: currentUser.uid,
     username: currentUser.username || 'pioneer',
-    updated_at: new Date().toISOString()
+    last_login: new Date().toISOString()
   });
 
   const { error } = await supabaseClient.from('transactions').insert(invoicePayload);
