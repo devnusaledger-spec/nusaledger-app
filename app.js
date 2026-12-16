@@ -993,7 +993,7 @@ async function executePiPayment({ amount, memo, metadata, onSuccess }) {
   window.Pi.createPayment(
     { amount, memo, metadata },
     {
-     onReadyForServerApproval: async (paymentId) => {
+    onReadyForServerApproval: async (paymentId) => {
         const appRes = await fetch('/api/pi-approve', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -1001,7 +1001,9 @@ async function executePiPayment({ amount, memo, metadata, onSuccess }) {
         });
         if (!appRes.ok) {
           const errData = await appRes.json().catch(() => ({}));
-          throw new Error(errData.error || 'Server approval failed');
+          const msg = errData.error || `HTTP ${appRes.status}`;
+          alert('⚠️ Server Approval Gagal: ' + msg);
+          throw new Error(msg);
         }
       },
       onReadyForServerCompletion: async (paymentId, txid) => {
