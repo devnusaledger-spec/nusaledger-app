@@ -339,32 +339,55 @@ let soundVolumeLevel = localStorage.getItem(STORAGE_KEYS.SOUND_VOL) || 'HIGH';
 let sharedAudioCtx = null;
 
 function getAudioGainValue() {
-  if (soundVolumeLevel === 'LOW') return 0.12;
-  if (soundVolumeLevel === 'MEDIUM') return 0.35;
-  return 0.75; // HIGH
+  if (soundVolumeLevel === 'LOW') return 0.2;
+  if (soundVolumeLevel === 'MEDIUM') return 0.5;
+  return 0.9; // HIGH
 }
 
-function playScannerBeep(freq = 1046.5, durationSec = 0.13) {
+async function playScannerBeep(freq = 1046.5, durationSec = 0.14) {
   if (!isSoundEnabled) return;
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
-    if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume();
+    if (!AudioCtx) return;
+    if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
+      sharedAudioCtx = new AudioCtx();
+    }
+    if (sharedAudioCtx.state === 'suspended') {
+      await sharedAudioCtx.resume();
+    }
 
+    const now = sharedAudioCtx.currentTime;
     const osc = sharedAudioCtx.createOscillator();
     const gain = sharedAudioCtx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(freq, sharedAudioCtx.currentTime);
-    gain.gain.setValueAtTime(getAudioGainValue(), sharedAudioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, sharedAudioCtx.currentTime + durationSec);
+
+    // Triangle wave cuts cleanly through mobile phone speakers in Pi Browser WebView
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, now);
+
+    const vol = getAudioGainValue();
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.setValueAtTime(vol, now + durationSec * 0.65);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
 
     osc.connect(gain);
     gain.connect(sharedAudioCtx.destination);
-    osc.start();
-    osc.stop(sharedAudioCtx.currentTime + durationSec);
-    if (navigator.vibrate) navigator.vibrate(55);
-  } catch (e) {}
+    osc.start(now);
+    osc.stop(now + durationSec);
+    if (navigator.vibrate) navigator.vibrate(40);
+  } catch (e) {
+    console.warn('Audio beep notice:', e);
+  }
 }
+
+// Global UI click listener: play subtle tap beep on every button / menu press when Sound is ON
+document.addEventListener('click', (e) => {
+  if (!isSoundEnabled) return;
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  // Avoid double beep on buttons that already trigger custom melodies
+  if (btn.id === 'soundMasterToggle' || btn.onclick?.toString().includes('testSoundBeep')) return;
+  playScannerBeep(784, 0.07); // Crisp G5 menu tap tone
+}, true);
 
 function updateSoundControlUI() {
   const toggleBtn = document.getElementById('soundMasterToggle');
