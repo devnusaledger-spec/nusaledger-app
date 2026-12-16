@@ -1217,6 +1217,13 @@ async function createCustomerQrInvoice() {
     created_at: new Date().toISOString()
   };
 
+ // Pastikan profil merchant sudah terdaftar di tabel profiles agar lolos foreign key transactions_pi_uid_fkey
+  await supabaseClient.from('profiles').upsert({
+    pi_uid: currentUser.uid,
+    username: currentUser.username || 'pioneer',
+    updated_at: new Date().toISOString()
+  });
+
   const { error } = await supabaseClient.from('transactions').insert(invoicePayload);
   if (error) return alert('Failed to generate QR bill: ' + error.message);
 
