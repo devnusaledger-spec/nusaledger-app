@@ -1145,10 +1145,11 @@ async function handleMerchantInvoicePaid(data) {
     txs.unshift({ ...data, synced: true });
     saveLocalList(STORAGE_KEYS.TX, txs);
   }
+ deductCatalogStock(data.items_json || posCart);
   posCart = [];
   renderPosCart();
   updateDailyProfitStat();
-
+  
   // Switch QR Modal to Professional "Payment Received" Screen
   const modal = document.getElementById('cashierQrModal');
   modal.classList.remove('hidden');
