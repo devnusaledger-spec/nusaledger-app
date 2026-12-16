@@ -658,6 +658,8 @@ function saveProductToCatalog() {
   const name = document.getElementById('catName').value.trim();
   const cost = parseFloat(document.getElementById('catCost').value) || 0;
   const price = parseFloat(document.getElementById('catPrice').value);
+  const stockRaw = parseInt(document.getElementById('catStock')?.value, 10);
+  const stockQty = isNaN(stockRaw) ? 0 : Math.max(0, stockRaw);
 
   if (!barcode || !name || !price) return alert('Enter barcode, product name, and sell price.');
 
@@ -669,6 +671,7 @@ function saveProductToCatalog() {
     name,
     cost_pi: cost,
     price_pi: price,
+    stock_qty: stockQty,
     updated_at: new Date().toISOString()
   };
 
@@ -680,8 +683,53 @@ function saveProductToCatalog() {
   document.getElementById('catName').value = '';
   document.getElementById('catCost').value = '';
   document.getElementById('catPrice').value = '';
+  if (document.getElementById('catStock')) document.getElementById('catStock').value = '';
   renderProductCatalog();
   speakAccessible(`Saved ${name} at ${price} Pi.`);
+}
+
+function editCatalogItem(barcode) {
+  const item = getLocalList(STORAGE_KEYS.PRODUCTS).find(p => p.barcode === barcode);
+  if (!item) return;
+  document.getElementById('catBarcode').value = item.barcode;
+  document.getElementById('catName').value = item.name;
+  document.getElementById('catCost').value = item.cost_pi || 0;
+  document.getElementById('catPrice').value = item.price_pi;
+  if (document.getElementById('catStock')) {
+    document.getElementById('catStock').value = item.stock_qty ?? 0;
+  }
+  document.getElementById('catName').focus();
+}
+
+function deleteCatalogItem(barcode) {
+  const products = getLocalList(STORAGE_KEYS.PRODUCTS);
+  const target = products.find(p => p.barcode === barcode);
+  if (!target) return;
+  if (!confirm(`Delete "${target.name}" (${barcode}) from catalog?`)) return;
+
+  const updated = products.filter(p => p.barcode !== barcode);
+  saveLocalList(STORAGE_KEYS.PRODUCTS, updated);
+  renderProductCatalog();
+}
+
+function deductCatalogStock(soldItems) {
+  if (!Array.isArray(soldItems) || !soldItems.length) return;
+  const products = getLocalList(STORAGE_KEYS.PRODUCTS);
+  let changed = false;
+
+  soldItems.forEach(sold => {
+    const prod = products.find(p => p.barcode === sold.barcode);
+    if (prod && typeof prod.stock_qty === 'number') {
+      prod.stock_qty = Math.max(0, prod.stock_qty - Number(sold.qty || 1));
+      prod.updated_at = new Date().toISOString();
+      changed = true;
+    }
+  });
+
+  if (changed) {
+    saveLocalList(STORAGE_KEYS.PRODUCTS, products);
+    renderProductCatalog();
+  }
 }
 
 function renderProductCatalog() {
@@ -692,19 +740,30 @@ function renderProductCatalog() {
     return;
   }
   el.innerHTML = list
-    .map(
-      p => `
-    <div class="flex justify-between items-center p-2 rounded-xl bg-slate-50 border border-slate-100">
-      <div>
-        <p class="font-bold text-slate-800">${p.name}</p>
-        <p class="text-[10px] font-mono text-slate-500">Code: ${p.barcode} • Cost: ${p.cost_pi} π</p>
+    .map(p => {
+      const stk = typeof p.stock_qty === 'number' ? p.stock_qty : 0;
+      const stockBadge =
+        stk <= 3
+          ? `<span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-400 font-bold text-[10px]">Stock: ${stk}</span>`
+          : `<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold text-[10px]">Stock: ${stk}</span>`;
+
+      return `
+    <div class="flex justify-between items-center gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center gap-1.5">
+          <p class="font-bold text-slate-800 truncate">${p.name}</p>
+          ${stockBadge}
+        </div>
+        <p class="text-[10px] font-mono text-slate-500 truncate">Code: ${p.barcode} • HPP: ${p.cost_pi} π</p>
       </div>
-      <div class="flex items-center gap-2">
-        <span class="font-bold text-amber-700">${p.price_pi} π</span>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <span class="font-bold text-amber-700 mr-0.5">${p.price_pi} π</span>
         <button onclick="addProductObjToCart('${p.barcode}')" class="px-2 py-1 rounded-lg bg-indigo-900 text-white text-[10px] font-bold">+Cart</button>
+        <button onclick="editCatalogItem('${p.barcode}')" title="Edit Item" class="px-1.5 py-1 rounded-lg bg-slate-200 text-slate-800 text-[10px] font-bold">✏️</button>
+        <button onclick="deleteCatalogItem('${p.barcode}')" title="Delete Item" class="px-1.5 py-1 rounded-lg bg-rose-600/20 text-rose-400 text-[10px] font-bold">🗑️</button>
       </div>
-    </div>`
-    )
+    </div>`;
+    })
     .join('');
 }
 
