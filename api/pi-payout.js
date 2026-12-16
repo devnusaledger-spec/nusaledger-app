@@ -45,7 +45,7 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
   const { uid, amount, memo } = req.body;
-  const PI_API_KEY = process.env.PI_API_KEY;
+  const PI_API_KEY = process.env.PI_API_KEY || process.env.PI_NETWORK_API_KEY;
   const PI_WALLET_SEED = process.env.PI_WALLET_SEED;
 
   if (!PI_API_KEY || !PI_WALLET_SEED) {
