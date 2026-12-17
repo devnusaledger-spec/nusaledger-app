@@ -1508,28 +1508,38 @@ async function withdrawSubWalletPi() {
    await verifyWithDeveloperPortal(auth);
     updateUserUI();
 
-    const confirmMsg =
-      `💸 WITHDRAWAL BREAKDOWN (@${currentUser.username})\n` +
-      `• Sub-Wallet Balance : ${grossBal.toFixed(4)} π\n` +
-      `• Service & Gas Fee  : -${withdrawFee.toFixed(4)} π (1.5% + 0.02 π)\n` +
-      `• Net Received       : ${netPayout.toFixed(4)} π\n\n` +
-      `Proceed withdrawal to your personal Pi Wallet?`;
+   const isID = currentLang === 'id';
+    const confirmMsg = isID
+      ? `💸 RINCIAN PENARIKAN (@${currentUser.username})\n` +
+        `• Saldo Sub-Wallet  : ${grossBal.toFixed(4)} π\n` +
+        `• Biaya Layanan/Gas : -${withdrawFee.toFixed(4)} π (1.5% + 0.02 π)\n` +
+        `• Diterima Bersih   : ${netPayout.toFixed(4)} π\n\n` +
+        `Lanjutkan penarikan ke Pi Wallet pribadi Anda?`
+      : `💸 WITHDRAWAL BREAKDOWN (@${currentUser.username})\n` +
+        `• Sub-Wallet Balance : ${grossBal.toFixed(4)} π\n` +
+        `• Service & Gas Fee  : -${withdrawFee.toFixed(4)} π (1.5% + 0.02 π)\n` +
+        `• Net Received       : ${netPayout.toFixed(4)} π\n\n` +
+        `Proceed withdrawal to your personal Pi Wallet?`;
 
-    if (!confirm(confirmMsg)) return;
-
-    const res = await fetch('/api/pi-payout', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        uid: currentUser.uid,
-        amount: netPayout,
-        grossAmount: grossBal,
-        feeAmount: withdrawFee,
-        memo: `NusaLedger Net Payout (@${currentUser.username})`
-      })
+    showNlConfirm(confirmMsg, async () => {
+      try {
+        const res = await fetch('/api/pi-payout', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            uid: currentUser.uid,
+            amount: netPayout,
+            grossAmount: grossBal,
+            feeAmount: withdrawFee,
+            memo: `NusaLedger Net Payout (@${currentUser.username})`
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error || (isID ? 'Penarikan gagal' : 'Withdrawal failed'));
+      } catch (err) {
+        alert(err.message || (isID ? 'Penarikan gagal' : 'Withdrawal failed'));
+      }
     });
-    const data = await res.json();
-    if (!res.ok || !data.success) throw new Error(data.error || 'Withdrawal failed');
 
     // Save permanent withdrawal record in Sub-Wallet History
     const payoutRecord = {
