@@ -1872,6 +1872,35 @@ async function shareCreditReceiptText(id) {
   copyCreditReceiptText(id);
 }
 
+let _nlConfirmCallback = null;
+
+function showNlConfirm(message, onConfirm) {
+  const modal = document.getElementById('nlConfirmModal');
+  const msgEl = document.getElementById('nlConfirmMessage');
+  const cancelBtn = document.getElementById('nlConfirmCancelBtn');
+  const okBtn = document.getElementById('nlConfirmOkBtn');
+  const isID = currentLang === 'id';
+
+  if (modal && msgEl) {
+    msgEl.innerText = String(message ?? '');
+    if (cancelBtn) cancelBtn.innerText = isID ? 'Batal' : 'Cancel';
+    if (okBtn) okBtn.innerText = isID ? 'Ya, Hapus' : 'OK';
+    _nlConfirmCallback = onConfirm;
+    modal.classList.remove('hidden');
+  } else {
+    if (confirm(message) && onConfirm) onConfirm();
+  }
+}
+
+function resolveNlConfirm(accepted) {
+  const modal = document.getElementById('nlConfirmModal');
+  if (modal) modal.classList.add('hidden');
+  if (accepted && typeof _nlConfirmCallback === 'function') {
+    _nlConfirmCallback();
+  }
+  _nlConfirmCallback = null;
+}
+
 function deleteInstallmentCard(id) {
   const list = getLocalList(STORAGE_KEYS.CREDIT);
   const item = list.find(c => c.id === id);
@@ -1882,10 +1911,10 @@ function deleteInstallmentCard(id) {
     ? `Hapus kartu angsuran lunas milik "${item.borrower_name}" (${item.id}) dari daftar?`
     : `Delete paid-off installment card for "${item.borrower_name}" (${item.id})?`;
 
-  if (!confirm(msg)) return;
-
-  const updated = list.filter(c => c.id !== id);
-  saveLocalList(STORAGE_KEYS.CREDIT, updated);
+  showNlConfirm(msg, () => {
+    const updated = list.filter(c => c.id !== id);
+    saveLocalList(STORAGE_KEYS.CREDIT, updated);
+  });
 }
 
 function renderInstallmentCards(list) {
