@@ -290,7 +290,12 @@ async function syncToCloud() {
         stock_qty: Number(p.stock_qty ?? 0),
         updated_at: p.updated_at || new Date().toISOString()
       }));
-      await supabaseClient.from('products').upsert(prodPayload).catch(() => {});
+     try {
+        const { error: prodErr } = await supabaseClient.from('products').upsert(prodPayload);
+        if (prodErr) console.warn('Product catalog sync warning:', prodErr.message);
+      } catch (prodSyncErr) {
+        console.warn('Product catalog sync error:', prodSyncErr.message);
+      }
     }
 
     document.getElementById('lastSyncTime').innerText = new Date().toLocaleTimeString();
