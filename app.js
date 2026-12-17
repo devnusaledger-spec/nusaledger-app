@@ -2216,12 +2216,13 @@ async function loadPublicAuctions() {
     return;
   }
 
-  const filtered = data.filter(auc => {
+ const filtered = data.filter(auc => {
     const isEnded = auc.status === 'ENDED' || new Date(auc.ends_at).getTime() <= Date.now();
     if (currentAuctionFilter === 'LIVE') return !isEnded;
-    if (currentAuctionFilter === 'NFT_DIGITAL') return auc.category === 'NFT_DIGITAL';
-    if (currentAuctionFilter === 'AUDIO_MUSIC') return auc.category === 'AUDIO_MUSIC';
-    return true;
+    if (currentAuctionFilter === 'ENDED') return isEnded;
+    if (currentAuctionFilter === 'NFT_DIGITAL') return !isEnded && auc.category === 'NFT_DIGITAL';
+    if (currentAuctionFilter === 'AUDIO_MUSIC') return !isEnded && auc.category === 'AUDIO_MUSIC';
+    return !isEnded; // Tab All hanya menampilkan lelang yang masih aktif agar layar tetap bersih
   });
 
   if (!filtered.length) {
