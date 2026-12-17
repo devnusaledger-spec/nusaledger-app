@@ -2392,7 +2392,7 @@ function toggleLang() {
     langBtn.innerText = currentLang === 'id' ? '🇮🇩 ID' : '🇬🇧 EN';
   }
 
-  const dict = {
+ const dict = {
     en: {
       dash_welcome: 'Total On-Chain Pi Volume',
       btn_sync: 'Sync Cloud',
@@ -2401,7 +2401,14 @@ function toggleLang() {
       recent_tx: 'Recent Ledger Activity',
       pos_title: 'Minimarket & MSME POS',
       cred_title: 'Micro-Credit & Installment Cards',
-      cred_sub: 'Track daily or weekly productive micro-enterprise installments locally and sync on demand.',
+      cred_sub: 'Track daily, weekly, or monthly productive micro-enterprise installments locally and sync on demand.',
+      cred_name_ph: 'Member / Client Name',
+      cred_biz_ph: 'Business Unit (e.g. Retail, Services)',
+      cred_col_ph: 'Collateral / Guarantee (optional, e.g. Title, Gold, NFT)',
+      freq_daily: 'Daily',
+      freq_weekly: 'Weekly',
+      freq_monthly: 'Monthly',
+      cred_create_btn: '+ Create Installment Card',
       auc_board_btn: 'Live P2P Auctions',
       auc_create_btn: '+ List Auction (3.14 π)',
       auc_rules: 'P2P Auction Rules: Strictly Peer-to-Peer between Pioneers. Features Anti-Sniping (+2 min auto-extend) on last-minute bids. Final settlement and delivery are arranged directly with the seller\'s Pi handle.',
@@ -2420,7 +2427,14 @@ function toggleLang() {
       recent_tx: 'Aktivitas Kasir Terbaru',
       pos_title: 'Kasir Minimarket & UMKM',
       cred_title: 'Kartu Piutang & Angsuran Mikro',
-      cred_sub: 'Catat angsuran modal kerja harian/mingguan secara lokal dan sinkronkan ke cloud kapan saja.',
+      cred_sub: 'Catat angsuran harian, mingguan, atau bulanan lengkap dengan NusaScore & agunan.',
+      cred_name_ph: 'Nama Anggota / Debitur',
+      cred_biz_ph: 'Unit Usaha (mis. Ritel, Jasa, Dagang)',
+      cred_col_ph: 'Agunan / Jaminan (opsional, mis. BPKB, Sertifikat, NFT)',
+      freq_daily: 'Harian',
+      freq_weekly: 'Mingguan',
+      freq_monthly: 'Bulanan',
+      cred_create_btn: '+ Buat Kartu Angsuran Koperasi',
       auc_board_btn: 'Papan Lelang P2P',
       auc_create_btn: '+ Pasang Lelang (3.14 π)',
       auc_rules: 'Aturan Lelang P2P: Transaksi langsung antar-Pioneer (Peer-to-Peer). Dilengkapi Anti-Sniping (+2 menit otomatis) pada tawaran menit akhir. Serah terima barang/NFT dilakukan langsung dengan penjual.',
@@ -2432,7 +2446,7 @@ function toggleLang() {
       nav_info: 'Info'
     }
   };
-
+  
   document.querySelectorAll('[data-i18n]').forEach(el => {
     const key = el.getAttribute('data-i18n');
     if (dict[currentLang][key]) el.innerText = dict[currentLang][key];
