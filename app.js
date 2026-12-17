@@ -1612,8 +1612,34 @@ function speakAccessible(text) {
   }
 }
 
+const COOP_NAME_KEY = 'nusaledger_coop_name_v1';
+
+function getCoopHeaderName() {
+  return (localStorage.getItem(COOP_NAME_KEY) || '').trim() || 'KOPERASI / PERUSAHAAN ANDA';
+}
+
+function saveCoopHeaderName(val) {
+  localStorage.setItem(COOP_NAME_KEY, (val || '').trim());
+}
+
+function calcNusaScore(item) {
+  const base = 650;
+  const logs = Array.isArray(item.payment_logs) ? item.payment_logs : [];
+  const progressBonus = item.total_tenor > 0 ? Math.round((item.paid_tenor / item.total_tenor) * 180) : 0;
+  const onChainBonus = logs.filter(l => l.method === 'PI_ONCHAIN').length * 10;
+  const isOverdue = item.status === 'ACTIVE' && item.next_due_date && new Date(item.next_due_date).getTime() < Date.now();
+  const penalty = isOverdue ? 80 : 0;
+  return Math.max(300, Math.min(850, base + progressBonus + onChainBonus - penalty));
+}
+
+function getNusaScoreBadge(score) {
+  if (score >= 760) return { label: `NusaScore ${score} (Prima)`, cls: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40' };
+  if (score >= 650) return { label: `NusaScore ${score} (Baik)`, cls: 'bg-amber-500/20 text-amber-300 border-amber-500/40' };
+  return { label: `NusaScore ${score} (Perhatian)`, cls: 'bg-rose-500/20 text-rose-400 border-rose-500/40' };
+}
+
 function calcNextDue(freq) {
-  const days = freq === 'WEEKLY' ? 7 : 1;
+  const days = freq === 'MONTHLY' ? 30 : freq === 'WEEKLY' ? 7 : 1;
   return new Date(Date.now() + days * 86400000).toISOString();
 }
 
@@ -1623,14 +1649,16 @@ function addInstallmentCard() {
   const principal = parseFloat(document.getElementById('credPrincipal').value);
   const tenor = parseInt(document.getElementById('credTenor').value, 10);
   const freq = document.getElementById('credFreq').value;
+  const collateral = (document.getElementById('credCollateral')?.value || '').trim();
 
-  if (!name || !principal || !tenor) return alert('Please complete member name, total Pi, and tenor.');
+  if (!name || !principal || !tenor) return alert('Lengkapi nama anggota, total Pi, dan tenor.');
 
   const list = getLocalList(STORAGE_KEYS.CREDIT);
   const newCard = {
     id: 'CR-' + Date.now(),
     borrower_name: name,
-    business_type: biz || 'Micro Enterprise',
+    business_type: biz || 'Usaha Mikro',
+    collateral: collateral || '-',
     principal_pi: principal,
     paid_pi: 0,
     total_tenor: tenor,
@@ -1649,10 +1677,11 @@ function addInstallmentCard() {
   document.getElementById('credBiz').value = '';
   document.getElementById('credPrincipal').value = '';
   document.getElementById('credTenor').value = '';
-  speakAccessible(`Installment card created for ${name}, total ${principal} Pi.`);
+  if (document.getElementById('credCollateral')) document.getElementById('credCollateral').value = '';
+  speakAccessible(`Kartu angsuran dibuat untuk ${name}, total ${principal} Pi.`);
 }
 
-function payOneInstallment(id, isFullPayoff = false) {
+function recordInstallmentPayment(id, { isFullPayoff = false, method = 'MANUAL', txid = null } = {}) {
   const list = getLocalList(STORAGE_KEYS.CREDIT);
   const item = list.find(c => c.id === id);
   if (!item || item.status === 'PAID_OFF') return;
@@ -1675,12 +1704,39 @@ function payOneInstallment(id, isFullPayoff = false) {
     seq: item.paid_tenor,
     amount_pi: stepAmount,
     paid_at: new Date().toISOString(),
-    note: isFullPayoff ? 'Full Payoff Settlement' : `Installment #${item.paid_tenor}`
+    method,
+    txid,
+    note: isFullPayoff ? 'Pelunasan Penuh' : `Angsuran #${item.paid_tenor}`
   });
 
   saveLocalList(STORAGE_KEYS.CREDIT, list);
-  speakAccessible(`Recorded ${stepAmount} Pi for ${item.borrower_name}. Remaining balance ${Math.max(0, item.principal_pi - item.paid_pi).toFixed(2)} Pi.`);
+  speakAccessible(`Tercatat ${stepAmount} Pi untuk ${item.borrower_name}. Sisa ${Math.max(0, item.principal_pi - item.paid_pi).toFixed(2)} Pi.`);
   openCreditReceiptModal(item.id);
+}
+
+function payOneInstallment(id, isFullPayoff = false) {
+  recordInstallmentPayment(id, { isFullPayoff, method: 'MANUAL' });
+}
+
+function payInstallmentWithPi(id, isFullPayoff = false) {
+  const list = getLocalList(STORAGE_KEYS.CREDIT);
+  const item = list.find(c => c.id === id);
+  if (!item || item.status === 'PAID_OFF') return;
+
+  const remainingPi = Number(Math.max(0, item.principal_pi - item.paid_pi).toFixed(4));
+  const amount = isFullPayoff
+    ? remainingPi
+    : Number(Math.min(remainingPi, item.principal_pi / item.total_tenor).toFixed(4));
+
+  executePiPayment({
+    amount,
+    memo: `${getCoopHeaderName()} - Angsuran ${item.borrower_name} (${item.id})`,
+    metadata: { type: 'CREDIT_INSTALLMENT', cardId: item.id, isFullPayoff },
+    onSuccess: async (paymentId, txid) => {
+      recordInstallmentPayment(id, { isFullPayoff, method: 'PI_ONCHAIN', txid });
+      await syncToCloud();
+    }
+  });
 }
 
 function openCreditReceiptModal(id) {
@@ -1688,30 +1744,36 @@ function openCreditReceiptModal(id) {
   const item = list.find(c => c.id === id);
   if (!item) return;
 
+  const coopName = getCoopHeaderName();
   const remaining = Number(Math.max(0, item.principal_pi - item.paid_pi).toFixed(4));
   const logs = Array.isArray(item.payment_logs) ? item.payment_logs : [];
   const lastLog = logs[0];
+  const score = calcNusaScore(item);
 
   document.getElementById('creditReceiptSummary').innerHTML = `
+    <p class="text-center font-extrabold text-indigo-950 border-b border-slate-200 pb-1.5 mb-1.5">${coopName}</p>
     <p><strong>CARD ID:</strong> ${item.id}</p>
-    <p><strong>MEMBER:</strong> ${item.borrower_name} (${item.business_type})</p>
-    <p><strong>PROGRESS:</strong> ${item.paid_tenor} / ${item.total_tenor} (${item.frequency})</p>
-    <p><strong>TOTAL PAID:</strong> ${item.paid_pi} π / ${item.principal_pi} π</p>
-    <p><strong>REMAINING:</strong> <span class="text-amber-700 font-bold">${remaining} π</span></p>
-    <p><strong>LAST PAYMENT:</strong> ${lastLog ? `${lastLog.amount_pi} π (${new Date(lastLog.paid_at).toLocaleString()})` : 'No payment yet'}</p>
+    <p><strong>ANGGOTA:</strong> ${item.borrower_name} (${item.business_type})</p>
+    <p><strong>AGUNAN:</strong> ${item.collateral || '-'}</p>
+    <p><strong>NUSASCORE:</strong> ${score} / 850</p>
+    <p><strong>PROGRES:</strong> ${item.paid_tenor} / ${item.total_tenor} (${item.frequency})</p>
+    <p><strong>TERBAYAR:</strong> ${item.paid_pi} π / ${item.principal_pi} π</p>
+    <p><strong>SISA:</strong> <span class="text-amber-700 font-bold">${remaining} π</span></p>
+    <p><strong>BAYAR TERAKHIR:</strong> ${lastLog ? `${lastLog.amount_pi} π (${lastLog.method === 'PI_ONCHAIN' ? '⚡ Pi' : 'Manual'})` : 'Belum ada'}</p>
     <p><strong>STATUS:</strong> ${item.status}</p>
+    <p class="text-[10px] text-center text-slate-400 border-t border-slate-200 pt-1.5 mt-1.5">Otoritas Sistem: NusaLedger Web3</p>
   `;
 
   document.getElementById('creditLogsContainer').innerHTML = logs.length
-    ? logs.map(l => `<div class="flex justify-between border-b border-slate-200/70 pb-1"><span>#${l.seq} • ${new Date(l.paid_at).toLocaleDateString()}</span><span class="font-bold text-emerald-700">+${l.amount_pi} π</span></div>`).join('')
-    : '<p class="text-slate-400">No installment payments recorded yet.</p>';
+    ? logs.map(l => `<div class="flex justify-between border-b border-slate-200/70 pb-1"><span>#${l.seq} • ${l.method === 'PI_ONCHAIN' ? '⚡ Pi' : '📒'} • ${new Date(l.paid_at).toLocaleDateString()}</span><span class="font-bold text-emerald-700">+${l.amount_pi} π</span></div>`).join('')
+    : '<p class="text-slate-400">Belum ada riwayat pembayaran.</p>';
 
- document.getElementById('creditReceiptActions').innerHTML = `
+  document.getElementById('creditReceiptActions').innerHTML = `
     <button onclick="shareCreditReceiptText('${item.id}')" class="py-2.5 px-3 rounded-xl bg-indigo-900 text-white font-bold text-xs">
-      📤 Share Receipt
+      📤 Share Struk
     </button>
     <button onclick="copyCreditReceiptText('${item.id}')" class="py-2.5 px-3 rounded-xl bg-emerald-600 text-white font-bold text-xs">
-      📋 Copy Text
+      📋 Copy Teks
     </button>
   `;
 
@@ -1725,24 +1787,33 @@ function closeCreditModal() {
 function getCreditReceiptFormattedText(id) {
   const item = getLocalList(STORAGE_KEYS.CREDIT).find(c => c.id === id);
   if (!item) return null;
+  const coopName = getCoopHeaderName();
   const remaining = Number(Math.max(0, item.principal_pi - item.paid_pi).toFixed(4));
+  const score = calcNusaScore(item);
   return [
-    `=== NUSALEDGER INSTALLMENT RECEIPT ===`,
+    `================================`,
+    `  ${coopName.toUpperCase()}`,
+    `  STRUK PEMBAYARAN ANGSURAN`,
+    `================================`,
     `Card ID   : ${item.id}`,
-    `Member    : ${item.borrower_name} (${item.business_type})`,
-    `Progress  : ${item.paid_tenor}/${item.total_tenor} (${item.frequency})`,
-    `Total Paid: ${item.paid_pi} Pi`,
-    `Remaining : ${remaining} Pi`,
+    `Anggota   : ${item.borrower_name} (${item.business_type})`,
+    `Agunan    : ${item.collateral || '-'}`,
+    `NusaScore : ${score} / 850`,
+    `Progres   : ${item.paid_tenor}/${item.total_tenor} (${item.frequency})`,
+    `Terbayar  : ${item.paid_pi} Pi`,
+    `Sisa      : ${remaining} Pi`,
     `Status    : ${item.status}`,
-    `Date      : ${new Date().toLocaleString()}`,
-    `Verified by NusaLedger Web3 Cooperative`
+    `Tanggal   : ${new Date().toLocaleString()}`,
+    `--------------------------------`,
+    `Otoritas Sistem: NusaLedger Web3`,
+    `================================`
   ].join('\n');
 }
 
 function copyCreditReceiptText(id) {
   const text = getCreditReceiptFormattedText(id);
   if (!text) return;
-  navigator.clipboard.writeText(text).then(() => alert('Installment receipt copied! Ready to paste & send to member.'));
+  navigator.clipboard.writeText(text).then(() => alert('Struk angsuran disalin! Siap dikirim ke anggota.'));
 }
 
 async function shareCreditReceiptText(id) {
@@ -1751,7 +1822,7 @@ async function shareCreditReceiptText(id) {
   if (navigator.share) {
     try {
       await navigator.share({
-        title: 'NusaLedger Installment Receipt',
+        title: `${getCoopHeaderName()} - Struk Angsuran`,
         text
       });
       return;
@@ -1763,43 +1834,53 @@ async function shareCreditReceiptText(id) {
 }
 
 function renderInstallmentCards(list) {
+  const coopInput = document.getElementById('coopNameInput');
+  if (coopInput && !coopInput.value) {
+    coopInput.value = localStorage.getItem(COOP_NAME_KEY) || '';
+  }
+
   const container = document.getElementById('installmentList');
   if (!list.length) {
-    container.innerHTML = '<p class="text-xs text-slate-400 text-center py-4">No active installment cards.</p>';
+    container.innerHTML = '<p class="text-xs text-slate-400 text-center py-4">Belum ada kartu angsuran aktif.</p>';
     return;
   }
 
   container.innerHTML = list.map(c => {
     const pct = Math.min(100, Math.round((c.paid_tenor / c.total_tenor) * 100));
     const isOverdue = c.status === 'ACTIVE' && c.next_due_date && new Date(c.next_due_date).getTime() < Date.now();
+    const score = calcNusaScore(c);
+    const scoreBadge = getNusaScoreBadge(score);
     return `
       <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
-        <div onclick="openCreditReceiptModal('${c.id}')" class="flex justify-between items-start cursor-pointer">
+        <div onclick="openCreditReceiptModal('${c.id}')" class="flex justify-between items-start cursor-pointer gap-2">
           <div>
             <h4 class="text-sm font-bold text-slate-900 underline decoration-indigo-200">${c.borrower_name}</h4>
             <p class="text-[11px] text-slate-500">${c.business_type} • ${c.frequency}</p>
+            ${c.collateral && c.collateral !== '-' ? `<p class="text-[10px] text-amber-400 mt-0.5">🔒 Agunan: ${c.collateral}</p>` : ''}
           </div>
-          <div class="text-right space-y-1">
+          <div class="text-right space-y-1 shrink-0">
             <span class="px-2 py-0.5 text-[10px] font-bold rounded-full ${c.status === 'PAID_OFF' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">
               ${c.paid_tenor}/${c.total_tenor} Paid
             </span>
-            ${isOverdue ? '<p class="text-[10px] font-bold text-rose-600">⚠️ Due Now</p>' : ''}
+            <p class="text-[10px] font-bold px-2 py-0.5 rounded border ${scoreBadge.cls}">${scoreBadge.label}</p>
+            ${isOverdue ? '<p class="text-[10px] font-bold text-rose-500">⚠️ Jatuh Tempo</p>' : ''}
           </div>
         </div>
         <div onclick="openCreditReceiptModal('${c.id}')" class="w-full bg-slate-100 h-2 rounded-full overflow-hidden cursor-pointer">
           <div class="bg-indigo-900 h-full transition-all" style="width:${pct}%"></div>
         </div>
-        <div class="flex justify-between items-center text-xs pt-1 gap-1.5">
+        <div class="flex flex-wrap justify-between items-center text-xs pt-1 gap-2">
           <button onclick="openCreditReceiptModal('${c.id}')" class="text-slate-600 text-left">
-            Paid: <strong>${c.paid_pi}</strong> / ${c.principal_pi} π <span class="text-[10px] text-indigo-700 block">Tap for Receipt & Logs</span>
+            Terbayar: <strong>${c.paid_pi}</strong> / ${c.principal_pi} π <span class="text-[10px] text-indigo-700 block">Ketuk untuk Struk &amp; Log</span>
           </button>
           ${
             c.status !== 'PAID_OFF'
               ? `<div class="flex gap-1.5">
-                  <button onclick="payOneInstallment('${c.id}', false)" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold text-[11px]">+1 Pay</button>
-                  <button onclick="payOneInstallment('${c.id}', true)" class="px-2 py-1.5 rounded-lg bg-slate-800 text-white font-semibold text-[11px]">Pay Off</button>
+                  <button onclick="payInstallmentWithPi('${c.id}', false)" class="px-2.5 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-extrabold text-[11px]">⚡ Bayar Pi</button>
+                  <button onclick="payOneInstallment('${c.id}', false)" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold text-[11px]">+1 Manual</button>
+                  <button onclick="payOneInstallment('${c.id}', true)" class="px-2 py-1.5 rounded-lg bg-slate-800 text-white font-semibold text-[11px]">Lunas</button>
                 </div>`
-              : '<span class="text-emerald-600 font-bold">Settled ✓</span>'
+              : '<span class="text-emerald-500 font-bold">Lunas ✓</span>'
           }
         </div>
       </div>
