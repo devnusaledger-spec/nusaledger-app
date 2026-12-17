@@ -19,9 +19,9 @@ export default async function handler(req, res) {
     });
     const paymentInfo = await getRes.json();
 
-    if (!getRes.ok) {
+   if (!getRes.ok) {
       return res.status(getRes.status).json({
-        error: paymentInfo.message || 'Failed to retrieve Pi payment before approval',
+        error: `Pi API (${getRes.status}): ${paymentInfo.message || paymentInfo.error || JSON.stringify(paymentInfo)}`,
         details: paymentInfo
       });
     }
