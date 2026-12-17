@@ -324,10 +324,10 @@
       <!-- Cooperative / Company Branding Header (Appears on Top of Credit Receipts) -->
       <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm space-y-2">
         <div class="flex items-center justify-between">
-          <label for="coopNameInput" class="text-[11px] font-bold text-slate-700">🏛️ Nama Perusahaan / Bank / Koperasi (Header Struk)</label>
+          <label for="coopNameInput" data-i18n="coop_header_label" class="text-[11px] font-bold text-slate-700">🏛️ Company / Bank / Cooperative Name (Receipt Header)</label>
           <span class="text-[10px] font-semibold text-emerald-500">Auto-Save</span>
         </div>
-        <input id="coopNameInput" type="text" oninput="saveCoopHeaderName(this.value)" placeholder="Contoh: Koperasi Simpan Pinjam Maju Jaya" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 outline-none font-semibold" />
+        <input id="coopNameInput" data-i18n-placeholder="coop_header_ph" type="text" oninput="saveCoopHeaderName(this.value)" placeholder="e.g. Mandiri Jaya Savings & Loan Cooperative" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 outline-none font-semibold" />
       </div>
 
       <!-- Create New Installment Card Form -->
