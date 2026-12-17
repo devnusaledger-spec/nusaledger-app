@@ -1750,18 +1750,28 @@ function openCreditReceiptModal(id) {
   const lastLog = logs[0];
   const score = calcNusaScore(item);
 
+ const isID = currentLang === 'id';
   document.getElementById('creditReceiptSummary').innerHTML = `
-    <p class="text-center font-extrabold text-indigo-950 border-b border-slate-200 pb-1.5 mb-1.5">${coopName}</p>
-    <p><strong>CARD ID:</strong> ${item.id}</p>
-    <p><strong>ANGGOTA:</strong> ${item.borrower_name} (${item.business_type})</p>
-    <p><strong>AGUNAN:</strong> ${item.collateral || '-'}</p>
-    <p><strong>NUSASCORE:</strong> ${score} / 850</p>
-    <p><strong>PROGRES:</strong> ${item.paid_tenor} / ${item.total_tenor} (${item.frequency})</p>
-    <p><strong>TERBAYAR:</strong> ${item.paid_pi} π / ${item.principal_pi} π</p>
-    <p><strong>SISA:</strong> <span class="text-amber-700 font-bold">${remaining} π</span></p>
-    <p><strong>BAYAR TERAKHIR:</strong> ${lastLog ? `${lastLog.amount_pi} π (${lastLog.method === 'PI_ONCHAIN' ? '⚡ Pi' : 'Manual'})` : 'Belum ada'}</p>
-    <p><strong>STATUS:</strong> ${item.status}</p>
-    <p class="text-[10px] text-center text-slate-400 border-t border-slate-200 pt-1.5 mt-1.5">Otoritas Sistem: NusaLedger Web3</p>
+    <div class="text-center border-b border-dashed border-slate-300 pb-2.5 mb-2.5">
+      <p class="text-sm font-extrabold tracking-wide text-indigo-950 uppercase">${coopName}</p>
+      <p class="text-[10px] font-semibold text-slate-500 mt-0.5">${isID ? 'BUKTI PEMBAYARAN ANGSURAN RESMI' : 'OFFICIAL INSTALLMENT PAYMENT RECEIPT'}</p>
+    </div>
+    <div class="space-y-1 text-[11px]">
+      <div class="flex justify-between"><span class="text-slate-500">Card ID</span><span class="font-bold font-mono">${item.id}</span></div>
+      <div class="flex justify-between"><span class="text-slate-500">${isID ? 'Anggota' : 'Member'}</span><span class="font-bold">${item.borrower_name}</span></div>
+      <div class="flex justify-between"><span class="text-slate-500">${isID ? 'Unit Usaha' : 'Business Unit'}</span><span>${item.business_type}</span></div>
+      <div class="flex justify-between"><span class="text-slate-500">${isID ? 'Agunan' : 'Collateral'}</span><span>${item.collateral || '-'}</span></div>
+      <div class="flex justify-between"><span class="text-slate-500">NusaScore</span><span class="font-bold">${score} / 850</span></div>
+      <div class="flex justify-between"><span class="text-slate-500">${isID ? 'Progres' : 'Progress'}</span><span class="font-bold">${item.paid_tenor} / ${item.total_tenor} (${item.frequency})</span></div>
+      <div class="flex justify-between border-t border-slate-200 pt-1.5 mt-1.5"><span class="text-slate-500">${isID ? 'Total Terbayar' : 'Total Paid'}</span><span class="font-bold text-emerald-700">${item.paid_pi} π</span></div>
+      <div class="flex justify-between"><span class="text-slate-500">${isID ? 'Sisa Kewajiban' : 'Remaining'}</span><span class="font-extrabold text-amber-700">${remaining} π</span></div>
+      <div class="flex justify-between"><span class="text-slate-500">${isID ? 'Bayar Terakhir' : 'Last Payment'}</span><span>${lastLog ? `${lastLog.amount_pi} π` : '-'}</span></div>
+      <div class="flex justify-between"><span class="text-slate-500">Status</span><span class="font-extrabold ${item.status === 'PAID_OFF' ? 'text-emerald-600' : 'text-indigo-900'}">${item.status}</span></div>
+    </div>
+    <div class="text-center border-t border-dashed border-slate-300 pt-2 mt-2.5">
+      <p class="text-[9px] text-slate-400">${isID ? 'Otorisasi Mesin Sistem:' : 'Authorized System Engine:'}</p>
+      <p class="text-[10px] font-extrabold text-indigo-900 tracking-wide">NusaLedger Web3 Engine</p>
+    </div>
   `;
 
   document.getElementById('creditLogsContainer').innerHTML = logs.length
