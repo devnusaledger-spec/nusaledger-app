@@ -1872,6 +1872,22 @@ async function shareCreditReceiptText(id) {
   copyCreditReceiptText(id);
 }
 
+function deleteInstallmentCard(id) {
+  const list = getLocalList(STORAGE_KEYS.CREDIT);
+  const item = list.find(c => c.id === id);
+  if (!item) return;
+
+  const isID = currentLang === 'id';
+  const msg = isID
+    ? `Hapus kartu angsuran lunas milik "${item.borrower_name}" (${item.id}) dari daftar?`
+    : `Delete paid-off installment card for "${item.borrower_name}" (${item.id})?`;
+
+  if (!confirm(msg)) return;
+
+  const updated = list.filter(c => c.id !== id);
+  saveLocalList(STORAGE_KEYS.CREDIT, updated);
+}
+
 function renderInstallmentCards(list) {
   const coopInput = document.getElementById('coopNameInput');
   if (coopInput && !coopInput.value) {
