@@ -1935,7 +1935,12 @@ function renderInstallmentCards(list) {
                   <button onclick="payOneInstallment('${c.id}', false)" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold text-[11px]">+1 Manual</button>
                   <button onclick="payOneInstallment('${c.id}', true)" class="px-2 py-1.5 rounded-lg bg-slate-800 text-white font-semibold text-[11px]">Lunas</button>
                 </div>`
-              : '<span class="text-emerald-500 font-bold">Lunas ✓</span>'
+             : `<div class="flex items-center gap-2">
+                  <span class="text-emerald-500 font-bold">${currentLang === 'id' ? 'Lunas ✓' : 'Paid Off ✓'}</span>
+                  <button onclick="deleteInstallmentCard('${c.id}')" class="px-2.5 py-1.5 rounded-lg bg-rose-600/20 text-rose-400 hover:bg-rose-600/30 font-bold text-[11px]">
+                    🗑️ ${currentLang === 'id' ? 'Hapus' : 'Delete'}
+                  </button>
+                </div>`
           }
         </div>
       </div>
