@@ -1800,39 +1800,68 @@ function getCreditReceiptFormattedText(id) {
   const coopName = getCoopHeaderName();
   const remaining = Number(Math.max(0, item.principal_pi - item.paid_pi).toFixed(4));
   const score = calcNusaScore(item);
-  return [
-    `================================`,
-    `  ${coopName.toUpperCase()}`,
-    `  STRUK PEMBAYARAN ANGSURAN`,
-    `================================`,
-    `Card ID   : ${item.id}`,
-    `Anggota   : ${item.borrower_name} (${item.business_type})`,
-    `Agunan    : ${item.collateral || '-'}`,
-    `NusaScore : ${score} / 850`,
-    `Progres   : ${item.paid_tenor}/${item.total_tenor} (${item.frequency})`,
-    `Terbayar  : ${item.paid_pi} Pi`,
-    `Sisa      : ${remaining} Pi`,
-    `Status    : ${item.status}`,
-    `Tanggal   : ${new Date().toLocaleString()}`,
-    `--------------------------------`,
-    `Otoritas Sistem: NusaLedger Web3`,
-    `================================`
-  ].join('\n');
+  const isID = currentLang === 'id';
+
+  return isID
+    ? [
+        `================================`,
+        `  ${coopName.toUpperCase()}`,
+        `  STRUK PEMBAYARAN ANGSURAN`,
+        `================================`,
+        `Card ID   : ${item.id}`,
+        `Anggota   : ${item.borrower_name} (${item.business_type})`,
+        `Agunan    : ${item.collateral || '-'}`,
+        `NusaScore : ${score} / 850`,
+        `Progres   : ${item.paid_tenor}/${item.total_tenor} (${item.frequency})`,
+        `Terbayar  : ${item.paid_pi} Pi`,
+        `Sisa      : ${remaining} Pi`,
+        `Status    : ${item.status}`,
+        `Tanggal   : ${new Date().toLocaleString()}`,
+        `--------------------------------`,
+        `Otoritas Sistem: NusaLedger Web3`,
+        `================================`
+      ].join('\n')
+    : [
+        `================================`,
+        `  ${coopName.toUpperCase()}`,
+        `  INSTALLMENT PAYMENT RECEIPT`,
+        `================================`,
+        `Card ID    : ${item.id}`,
+        `Member     : ${item.borrower_name} (${item.business_type})`,
+        `Collateral : ${item.collateral || '-'}`,
+        `NusaScore  : ${score} / 850`,
+        `Progress   : ${item.paid_tenor}/${item.total_tenor} (${item.frequency})`,
+        `Total Paid : ${item.paid_pi} Pi`,
+        `Remaining  : ${remaining} Pi`,
+        `Status     : ${item.status}`,
+        `Date       : ${new Date().toLocaleString()}`,
+        `--------------------------------`,
+        `Authorized Engine: NusaLedger Web3`,
+        `================================`
+      ].join('\n');
 }
 
 function copyCreditReceiptText(id) {
   const text = getCreditReceiptFormattedText(id);
   if (!text) return;
-  navigator.clipboard.writeText(text).then(() => alert('Struk angsuran disalin! Siap dikirim ke anggota.'));
+  const isID = currentLang === 'id';
+  navigator.clipboard.writeText(text).then(() => {
+    alert(
+      isID
+        ? 'Struk angsuran disalin! Siap dikirim ke anggota.'
+        : 'Installment receipt copied! Ready to send to member.'
+    );
+  });
 }
 
 async function shareCreditReceiptText(id) {
   const text = getCreditReceiptFormattedText(id);
   if (!text) return;
+  const isID = currentLang === 'id';
   if (navigator.share) {
     try {
       await navigator.share({
-        title: `${getCoopHeaderName()} - Struk Angsuran`,
+        title: `${getCoopHeaderName()} - ${isID ? 'Struk Angsuran' : 'Installment Receipt'}`,
         text
       });
       return;
