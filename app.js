@@ -1778,12 +1778,12 @@ function openCreditReceiptModal(id) {
     ? logs.map(l => `<div class="flex justify-between border-b border-slate-200/70 pb-1"><span>#${l.seq} • ${l.method === 'PI_ONCHAIN' ? '⚡ Pi' : '📒'} • ${new Date(l.paid_at).toLocaleDateString()}</span><span class="font-bold text-emerald-700">+${l.amount_pi} π</span></div>`).join('')
     : '<p class="text-slate-400">Belum ada riwayat pembayaran.</p>';
 
-  document.getElementById('creditReceiptActions').innerHTML = `
+ document.getElementById('creditReceiptActions').innerHTML = `
     <button onclick="shareCreditReceiptText('${item.id}')" class="py-2.5 px-3 rounded-xl bg-indigo-900 text-white font-bold text-xs">
-      📤 Share Struk
+      ${isID ? '📤 Share Struk' : '📤 Share Receipt'}
     </button>
     <button onclick="copyCreditReceiptText('${item.id}')" class="py-2.5 px-3 rounded-xl bg-emerald-600 text-white font-bold text-xs">
-      📋 Copy Teks
+      ${isID ? '📋 Copy Teks' : '📋 Copy Text'}
     </button>
   `;
 
