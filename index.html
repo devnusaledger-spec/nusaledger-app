@@ -319,32 +319,46 @@
       </div>
     </section>
     
-   <!-- TAB 3: MICRO-CREDIT & INSTALLMENTS (PIUTANG) -->
+  <!-- TAB 3: MICRO-CREDIT & WEB3 COOPERATIVE (KOPERASI HIBRIDA) -->
     <section id="tab-credit" class="hidden space-y-4">
+      <!-- Cooperative / Company Branding Header (Appears on Top of Credit Receipts) -->
+      <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm space-y-2">
+        <div class="flex items-center justify-between">
+          <label for="coopNameInput" class="text-[11px] font-bold text-slate-700">🏛️ Nama Perusahaan / Bank / Koperasi (Header Struk)</label>
+          <span class="text-[10px] font-semibold text-emerald-500">Auto-Save</span>
+        </div>
+        <input id="coopNameInput" type="text" oninput="saveCoopHeaderName(this.value)" placeholder="Contoh: Koperasi Simpan Pinjam Maju Jaya" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 outline-none font-semibold" />
+      </div>
+
+      <!-- Create New Installment Card Form -->
       <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
-        <h2 data-i18n="cred_title" class="text-base font-bold text-slate-900">Micro-Credit & Installment Cards</h2>
-        <p data-i18n="cred_sub" class="text-xs text-slate-500">Track daily or weekly productive micro-enterprise installments locally and sync on demand.</p>
+        <div>
+          <h2 data-i18n="cred_title" class="text-base font-bold text-slate-900">Micro-Credit &amp; Web3 Cooperative</h2>
+          <p data-i18n="cred_sub" class="text-xs text-slate-500">Catat angsuran harian, mingguan, atau bulanan lengkap dengan NusaScore &amp; agunan.</p>
+        </div>
         
         <div class="grid grid-cols-2 gap-2.5">
-          <input id="credName" type="text" placeholder="Member Name" class="px-3 py-2 text-xs rounded-xl border border-slate-300 outline-none" />
-          <input id="credBiz" type="text" placeholder="Business (e.g. Warung)" class="px-3 py-2 text-xs rounded-xl border border-slate-300 outline-none" />
+          <input id="credName" type="text" placeholder="Nama Anggota" class="px-3 py-2 text-xs rounded-xl border border-slate-300 outline-none" />
+          <input id="credBiz" type="text" placeholder="Usaha (mis. Warung)" class="px-3 py-2 text-xs rounded-xl border border-slate-300 outline-none" />
         </div>
         <div class="grid grid-cols-3 gap-2">
           <input id="credPrincipal" type="number" step="0.1" placeholder="Total (π)" class="px-3 py-2 text-xs rounded-xl border border-slate-300 outline-none" />
           <input id="credTenor" type="number" min="1" placeholder="Tenor (x)" class="px-3 py-2 text-xs rounded-xl border border-slate-300 outline-none" />
           <select id="credFreq" class="px-2 py-2 text-xs rounded-xl border border-slate-300 bg-white outline-none">
-            <option value="DAILY">Daily</option>
-            <option value="WEEKLY">Weekly</option>
+            <option value="DAILY">Harian</option>
+            <option value="WEEKLY">Mingguan</option>
+            <option value="MONTHLY">Bulanan</option>
           </select>
         </div>
+        <input id="credCollateral" type="text" placeholder="Agunan / Jaminan (opsional, mis. BPKB / Emas / NFT)" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 outline-none" />
         <button onclick="addInstallmentCard()" class="w-full py-2.5 rounded-xl bg-indigo-900 text-white text-xs font-bold shadow-sm active:scale-95 transition">
-          + Create Installment Card
+          + Buat Kartu Angsuran Koperasi
         </button>
       </div>
 
       <div id="installmentList" class="space-y-3"></div>
     </section>
-
+    
     <!-- TAB 4: P2P AUCTION (LELANG MANDIRI MULTI-MEDIA + ANTI-SNIPING) -->
     <section id="tab-auction" class="hidden space-y-4">
      <!-- Sub-toggle Create vs Live Board -->
