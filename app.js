@@ -2348,6 +2348,24 @@ function toggleLang() {
   });
 }
 
+// Override native browser alert() to hide "nusaledger-testnet.vercel.app"
+const _nativeAlert = window.alert;
+window.alert = function (message) {
+  const modal = document.getElementById('nlAlertModal');
+  const msgEl = document.getElementById('nlAlertMessage');
+  if (modal && msgEl) {
+    msgEl.innerText = String(message ?? '');
+    modal.classList.remove('hidden');
+  } else {
+    _nativeAlert(message);
+  }
+};
+
+function closeNlAlert() {
+  const modal = document.getElementById('nlAlertModal');
+  if (modal) modal.classList.add('hidden');
+}
+
 // Boot
 window.addEventListener('DOMContentLoaded', async () => {
   applySavedDarkNightTheme();
