@@ -337,22 +337,22 @@
           <p data-i18n="cred_sub" class="text-xs text-slate-500">Catat angsuran harian, mingguan, atau bulanan lengkap dengan NusaScore &amp; agunan.</p>
         </div>
         
-        <div class="grid grid-cols-2 gap-2.5">
-          <input id="credName" type="text" placeholder="Nama Anggota" class="px-3 py-2 text-xs rounded-xl border border-slate-300 outline-none" />
-          <input id="credBiz" type="text" placeholder="Usaha (mis. Warung)" class="px-3 py-2 text-xs rounded-xl border border-slate-300 outline-none" />
+       <div class="grid grid-cols-2 gap-2.5">
+          <input id="credName" data-i18n-placeholder="cred_name_ph" type="text" placeholder="Member / Client Name" class="px-3 py-2 text-xs rounded-xl border border-slate-300 outline-none" />
+          <input id="credBiz" data-i18n-placeholder="cred_biz_ph" type="text" placeholder="Business Unit (e.g. Retail, Services)" class="px-3 py-2 text-xs rounded-xl border border-slate-300 outline-none" />
         </div>
         <div class="grid grid-cols-3 gap-2">
           <input id="credPrincipal" type="number" step="0.1" placeholder="Total (π)" class="px-3 py-2 text-xs rounded-xl border border-slate-300 outline-none" />
           <input id="credTenor" type="number" min="1" placeholder="Tenor (x)" class="px-3 py-2 text-xs rounded-xl border border-slate-300 outline-none" />
           <select id="credFreq" class="px-2 py-2 text-xs rounded-xl border border-slate-300 bg-white outline-none">
-            <option value="DAILY">Harian</option>
-            <option value="WEEKLY">Mingguan</option>
-            <option value="MONTHLY">Bulanan</option>
+            <option value="DAILY" data-i18n="freq_daily">Daily</option>
+            <option value="WEEKLY" data-i18n="freq_weekly">Weekly</option>
+            <option value="MONTHLY" data-i18n="freq_monthly">Monthly</option>
           </select>
         </div>
-        <input id="credCollateral" type="text" placeholder="Agunan / Jaminan (opsional, mis. BPKB / Emas / NFT)" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 outline-none" />
-        <button onclick="addInstallmentCard()" class="w-full py-2.5 rounded-xl bg-indigo-900 text-white text-xs font-bold shadow-sm active:scale-95 transition">
-          + Buat Kartu Angsuran Koperasi
+        <input id="credCollateral" data-i18n-placeholder="cred_col_ph" type="text" placeholder="Collateral / Guarantee (optional, e.g. Title, Gold, NFT)" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 outline-none" />
+        <button data-i18n="cred_create_btn" onclick="addInstallmentCard()" class="w-full py-2.5 rounded-xl bg-indigo-900 text-white text-xs font-bold shadow-sm active:scale-95 transition">
+          + Create Installment Card
         </button>
       </div>
 
