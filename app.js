@@ -152,37 +152,50 @@ function updateDevProfitDisplay() {
 }
 
 async function withdrawDevProfitPi() {
+  const isID = currentLang === 'id';
   if (!currentUser || currentUser.username.toLowerCase() !== DEV_OWNER_USERNAME) {
-    return alert('Unauthorized: Developer access only.');
+    return alert(isID ? 'Akses ditolak: Khusus Developer.' : 'Unauthorized: Developer access only.');
   }
   const devBal = parseFloat(localStorage.getItem(STORAGE_KEYS.DEV_PROFIT) || '0');
-  if (devBal < 0.05) return alert('Minimum developer profit withdrawal is 0.05 π.');
-
-  if (!confirm(`Withdraw ${devBal.toFixed(4)} π net developer profit to @${currentUser.username}'s Pi Wallet?`)) return;
-
-  try {
-    await ensurePiSdkInitialized();
-    const auth = await window.Pi.authenticate(['username', 'payments', 'wallet_address'], onIncompletePaymentFound);
-   await verifyWithDeveloperPortal(auth);
-    const res = await fetch('/api/pi-payout', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        uid: currentUser.uid,
-        amount: devBal,
-        memo: 'NusaLedger Developer Net Profit Payout'
-      })
-    });
-    const data = await res.json();
-    if (!res.ok || !data.success) throw new Error(data.error || 'Dev payout failed');
-
-    localStorage.setItem(STORAGE_KEYS.DEV_PROFIT, '0');
-    updateDevProfitDisplay();
-    playScannerBeep();
-    alert(`✅ Dev Profit of ${devBal.toFixed(4)} π sent to your Pi Wallet!\nTXID: ${data.txid || data.paymentId}`);
-  } catch (err) {
-    alert('Dev Profit Withdrawal notice: ' + err.message);
+  if (devBal < 0.05) {
+    return alert(isID ? 'Minimal penarikan profit developer adalah 0.05 π.' : 'Minimum developer profit withdrawal is 0.05 π.');
   }
+
+  const confirmMsg = isID
+    ? `Tarik profit bersih developer sebesar ${devBal.toFixed(4)} π ke Pi Wallet @${currentUser.username}?`
+    : `Withdraw ${devBal.toFixed(4)} π net developer profit to @${currentUser.username}'s Pi Wallet?`;
+
+  showNlConfirm(confirmMsg, async () => {
+    try {
+      await ensurePiSdkInitialized();
+      const auth = await window.Pi.authenticate(['username', 'payments', 'wallet_address'], onIncompletePaymentFound);
+      await verifyWithDeveloperPortal(auth);
+      const res = await fetch('/api/pi-payout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          uid: currentUser.uid,
+          amount: devBal,
+          memo: 'NusaLedger Developer Net Profit Payout'
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || (isID ? 'Penarikan profit gagal' : 'Dev payout failed'));
+      }
+
+      localStorage.setItem(STORAGE_KEYS.DEV_PROFIT, '0');
+      updateDevProfitDisplay();
+      playScannerBeep();
+      alert(
+        isID
+          ? `✅ Profit Dev sebesar ${devBal.toFixed(4)} π berhasil dikirim ke Pi Wallet Anda!\nTXID: ${data.txid || data.paymentId}`
+          : `✅ Dev Profit of ${devBal.toFixed(4)} π sent to your Pi Wallet!\nTXID: ${data.txid || data.paymentId}`
+      );
+    } catch (err) {
+      alert((isID ? 'Pemberitahuan penarikan profit: ' : 'Dev Profit Withdrawal notice: ') + err.message);
+    }
+  });
 }
 
 function updateUserUI() {
