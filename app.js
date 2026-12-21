@@ -1320,29 +1320,37 @@ async function handleScannedInvoiceQr(rawQrText) {
 
 function openRetailPqcReceipt(rec) {
   lastGeneratedPosReceipt = rec;
+  const isID = currentLang === 'id';
+  const storeName = getStoreHeaderName().toUpperCase();
+  const cashierName = rec.merchant_username
+    ? `@${rec.merchant_username}`
+    : (currentUser && currentUser.username ? `@${currentUser.username}` : (isID ? 'Kasir' : 'Cashier'));
+
   const itemsLines = (rec.items_json || [])
     .map(i => `${i.name.slice(0, 18).padEnd(18, ' ')} x${i.qty}  ${(i.price_pi * i.qty).toFixed(2)}π`)
     .join('\n');
 
   const receiptStr = [
-    `      NUSALEDGER RETAIL POS`,
-    `   Quantum-Resistant Smart Store`,
+    `  ${storeName}`,
+    `   ${isID ? 'Struk Resmi Retail Web3' : 'Official Web3 Retail Receipt'}`,
     `--------------------------------`,
-    `Receipt : ${rec.id}`,
-    `Date    : ${new Date(rec.created_at).toLocaleString()}`,
-    `Customer: ${rec.customer_name}`,
-    `Method  : ${rec.payment_method}`,
+    `${isID ? 'No Struk' : 'Receipt '} : ${rec.id}`,
+    `${isID ? 'Tanggal ' : 'Date    '} : ${new Date(rec.created_at).toLocaleString()}`,
+    `${isID ? 'Kasir   ' : 'Cashier '} : ${cashierName}`,
+    `${isID ? 'Pembeli ' : 'Customer'} : ${rec.customer_name}`,
+    `${isID ? 'Metode  ' : 'Method  '} : ${rec.payment_method}`,
     `--------------------------------`,
     itemsLines || rec.item_summary,
     `--------------------------------`,
-    `Subtotal: ${Number(rec.amount_pi).toFixed(4)} Pi`,
-    `App Fee : ${Number(rec.fee_pi).toFixed(4)} Pi`,
-    `TOTAL   : ${(Number(rec.amount_pi) + Number(rec.fee_pi)).toFixed(4)} Pi`,
-    rec.txid ? `TXID    : ${rec.txid.slice(0, 18)}...` : `Ledger  : Local-First Verified`,
+    `Subtotal : ${Number(rec.amount_pi).toFixed(4)} Pi`,
+    `${isID ? 'Biaya App' : 'App Fee '} : ${Number(rec.fee_pi).toFixed(4)} Pi`,
+    `TOTAL    : ${(Number(rec.amount_pi) + Number(rec.fee_pi)).toFixed(4)} Pi`,
+    rec.txid ? `TXID     : ${rec.txid.slice(0, 18)}...` : `${isID ? 'Buku     ' : 'Ledger   '} : Local-First Verified`,
     `--------------------------------`,
     `PQC-SHA512 SEAL:`,
     `${(rec.pqc_hash || '').slice(0, 32)}...`,
-    `   Thank You for Shopping!`
+    `   ${isID ? 'Terima Kasih Telah Berbelanja!' : 'Thank You for Shopping!'}`,
+    `   Powered by NusaLedgerApp`
   ].join('\n');
 
   document.getElementById('posReceiptTextBox').innerText = receiptStr;
