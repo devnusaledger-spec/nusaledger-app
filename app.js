@@ -2634,6 +2634,8 @@ window.addEventListener('DOMContentLoaded', async () => {
   ensurePiSdkInitialized().catch(err => console.warn('Pi SDK init notice:', err.message));
   updateUserUI();
   refreshDashboardStats();
+  const storeInput = document.getElementById('storeNameInput');
+  if (storeInput) storeInput.value = localStorage.getItem(STORE_NAME_KEY) || '';
 
   // Auto-open P2P Auction Winner Receipt if accessed via PiNet share link
   const params = new URLSearchParams(window.location.search);
