@@ -1658,13 +1658,22 @@ function speakAccessible(text) {
 }
 
 const COOP_NAME_KEY = 'nusaledger_coop_name_v1';
+const STORE_NAME_KEY = 'nusaledger_store_name_v1';
 
 function getCoopHeaderName() {
-  return (localStorage.getItem(COOP_NAME_KEY) || '').trim() || 'KOPERASI / PERUSAHAAN ANDA';
+  return (localStorage.getItem(COOP_NAME_KEY) || '').trim() || (currentLang === 'id' ? 'KOPERASI / PERUSAHAAN ANDA' : 'YOUR COOPERATIVE / COMPANY');
 }
 
 function saveCoopHeaderName(val) {
   localStorage.setItem(COOP_NAME_KEY, (val || '').trim());
+}
+
+function getStoreHeaderName() {
+  return (localStorage.getItem(STORE_NAME_KEY) || '').trim() || 'NUSALEDGER RETAIL POS';
+}
+
+function saveStoreHeaderName(val) {
+  localStorage.setItem(STORE_NAME_KEY, (val || '').trim());
 }
 
 function calcNusaScore(item) {
