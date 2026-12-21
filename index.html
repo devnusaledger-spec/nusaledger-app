@@ -298,12 +298,21 @@
       <div id="posWalletView" class="hidden bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
         <h3 class="text-sm font-bold text-slate-900">Merchant Sub-Wallet</h3>
         <p class="text-xs text-slate-500">Retail sales credit 100% item price to your balance (0.5% buyer checkout fee). External Pi Wallet withdrawal carries a low <strong>1.5% + 0.02 π</strong> network &amp; service fee.</p>
-        <div class="bg-gradient-to-r from-indigo-950 to-purple-900 text-white p-4 rounded-2xl">
-          <p class="text-[11px] text-indigo-200">Withdrawable Merchant Balance</p>
+       <div class="bg-gradient-to-r from-indigo-950 to-purple-900 text-white p-4 rounded-2xl">
+          <p data-i18n="wd_balance_label" class="text-[11px] text-indigo-200">Withdrawable Merchant Balance</p>
           <p class="text-2xl font-extrabold mt-1"><span id="subWalletBalanceText">0.0000</span> <span class="text-amber-400 text-base">π</span></p>
         </div>
-        <button onclick="withdrawSubWalletPi()" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs shadow-sm">
-          💸 Withdraw Balance to My Pi Wallet
+
+        <div class="space-y-1.5">
+          <label for="wdAmountInput" data-i18n="wd_amount_label" class="text-[11px] font-bold text-slate-700">Withdrawal Amount (π)</label>
+          <div class="flex gap-2">
+            <input id="wdAmountInput" type="number" step="0.01" min="0.1" placeholder="Min. 0.10 π" class="flex-1 px-3 py-2.5 text-xs font-bold rounded-xl border border-slate-300 outline-none" />
+            <button type="button" onclick="setMaxWithdrawAmount()" class="px-3.5 py-2.5 rounded-xl bg-indigo-900 text-white font-extrabold text-xs active:scale-95 transition">MAX</button>
+          </div>
+        </div>
+
+        <button data-i18n="wd_btn" onclick="withdrawSubWalletPi()" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs shadow-sm active:scale-95 transition">
+          💸 Withdraw to My Pi Wallet
         </button>
 
         <!-- Withdrawal History Section -->
