@@ -1486,17 +1486,46 @@ function renderSubWalletHistory() {
     .join('');
 }
 
+function setMaxWithdrawAmount() {
+  const availBal = parseFloat(localStorage.getItem(STORAGE_KEYS.SUB_WALLET) || '0');
+  const input = document.getElementById('wdAmountInput');
+  if (input) {
+    input.value = availBal > 0 ? availBal.toFixed(4) : '';
+  }
+}
+
 async function withdrawSubWalletPi() {
-  if (!window.Pi) return alert('Pi SDK not detected. Please open in Pi Browser.');
-  const grossBal = parseFloat(localStorage.getItem(STORAGE_KEYS.SUB_WALLET) || '0');
-  if (grossBal < 0.1) return alert('Minimum withdrawable balance is 0.10 π.');
+  const isID = currentLang === 'id';
+  if (!window.Pi) {
+    return alert(isID ? 'Pi SDK tidak terdeteksi. Buka aplikasi di dalam Pi Browser.' : 'Pi SDK not detected. Please open in Pi Browser.');
+  }
+
+  const availBal = parseFloat(localStorage.getItem(STORAGE_KEYS.SUB_WALLET) || '0');
+  if (availBal < 0.1) {
+    return alert(isID ? 'Minimal saldo yang bisa ditarik adalah 0.10 π.' : 'Minimum withdrawable balance is 0.10 π.');
+  }
+
+  const inputEl = document.getElementById('wdAmountInput');
+  const rawInput = inputEl ? parseFloat(inputEl.value) : NaN;
+  const grossWithdraw = !isNaN(rawInput) && rawInput > 0 ? rawInput : availBal;
+
+  if (grossWithdraw < 0.1) {
+    return alert(isID ? 'Jumlah penarikan minimal 0.10 π.' : 'Minimum withdrawal amount is 0.10 π.');
+  }
+  if (grossWithdraw > availBal) {
+    return alert(
+      isID
+        ? `Jumlah melebihi saldo tersedia (${availBal.toFixed(4)} π).`
+        : `Amount exceeds available balance (${availBal.toFixed(4)} π).`
+    );
+  }
 
   // Win-Win Withdrawal Fee: 1.5% ecosystem maintenance + 0.02 π blockchain gas buffer
-  const withdrawFee = Number((grossBal * 0.015 + 0.02).toFixed(6));
-  const netPayout = Number((grossBal - withdrawFee).toFixed(6));
+  const withdrawFee = Number((grossWithdraw * 0.015 + 0.02).toFixed(6));
+  const netPayout = Number((grossWithdraw - withdrawFee).toFixed(6));
 
   if (netPayout <= 0.01) {
-    return alert('Balance too low to cover network gas fee.');
+    return alert(isID ? 'Nominal terlalu kecil untuk menutup biaya jaringan.' : 'Amount too low to cover network gas fee.');
   }
 
   try {
@@ -1505,18 +1534,17 @@ async function withdrawSubWalletPi() {
       ['username', 'payments', 'wallet_address'],
       onIncompletePaymentFound
     );
-   await verifyWithDeveloperPortal(auth);
+    await verifyWithDeveloperPortal(auth);
     updateUserUI();
 
-   const isID = currentLang === 'id';
     const confirmMsg = isID
       ? `💸 RINCIAN PENARIKAN (@${currentUser.username})\n` +
-        `• Saldo Sub-Wallet  : ${grossBal.toFixed(4)} π\n` +
+        `• Jumlah Tarik      : ${grossWithdraw.toFixed(4)} π\n` +
         `• Biaya Layanan/Gas : -${withdrawFee.toFixed(4)} π (1.5% + 0.02 π)\n` +
         `• Diterima Bersih   : ${netPayout.toFixed(4)} π\n\n` +
         `Lanjutkan penarikan ke Pi Wallet pribadi Anda?`
       : `💸 WITHDRAWAL BREAKDOWN (@${currentUser.username})\n` +
-        `• Sub-Wallet Balance : ${grossBal.toFixed(4)} π\n` +
+        `• Withdrawal Amount  : ${grossWithdraw.toFixed(4)} π\n` +
         `• Service & Gas Fee  : -${withdrawFee.toFixed(4)} π (1.5% + 0.02 π)\n` +
         `• Net Received       : ${netPayout.toFixed(4)} π\n\n` +
         `Proceed withdrawal to your personal Pi Wallet?`;
@@ -1529,55 +1557,62 @@ async function withdrawSubWalletPi() {
           body: JSON.stringify({
             uid: currentUser.uid,
             amount: netPayout,
-            grossAmount: grossBal,
+            grossAmount: grossWithdraw,
             feeAmount: withdrawFee,
             memo: `NusaLedger Net Payout (@${currentUser.username})`
           })
         });
         const data = await res.json();
-        if (!res.ok || !data.success) throw new Error(data.error || (isID ? 'Penarikan gagal' : 'Withdrawal failed'));
+        if (!res.ok || !data.success) {
+          throw new Error(data.error || (isID ? 'Penarikan gagal' : 'Withdrawal failed'));
+        }
+
+        // Save permanent withdrawal record in Sub-Wallet History
+        const payoutRecord = {
+          id: 'WD-' + Date.now(),
+          uid: currentUser.uid,
+          username: currentUser.username,
+          to_wallet: data.toWallet || '',
+          gross_amount: grossWithdraw,
+          fee_amount: withdrawFee,
+          net_amount: netPayout,
+          payment_id: data.paymentId || '',
+          txid: data.txid || '',
+          network: data.network || 'Pi Testnet',
+          created_at: new Date().toISOString()
+        };
+        const history = getLocalList(STORAGE_KEYS.WITHDRAW_HISTORY);
+        history.unshift(payoutRecord);
+        localStorage.setItem(STORAGE_KEYS.WITHDRAW_HISTORY, JSON.stringify(history));
+
+        // Deduct withdrawn amount (supports partial withdrawal), record fee profit & update UI
+        const remainingBal = Math.max(0, Number((availBal - grossWithdraw).toFixed(6)));
+        localStorage.setItem(STORAGE_KEYS.SUB_WALLET, String(remainingBal));
+        addDevNetProfit(Math.max(0, Number((withdrawFee - 0.01).toFixed(6))));
+        if (inputEl) inputEl.value = '';
+        updateSubWalletDisplay();
+
+        if (supabaseClient) {
+          await supabaseClient.from('users').update({ withdrawable_balance_pi: remainingBal }).eq('pi_uid', currentUser.uid);
+        }
+
+        playScannerBeep();
+        speakAccessible(
+          isID
+            ? `Penarikan bersih ${netPayout.toFixed(2)} Pi telah dikirim ke Pi Wallet Anda.`
+            : `Net withdrawal of ${netPayout.toFixed(2)} Pi sent to your Pi Wallet.`
+        );
+        alert(
+          isID
+            ? `✅ Penarikan Berhasil Dikirim!\n• Diterima Bersih : ${netPayout.toFixed(4)} π\n• Biaya           : ${withdrawFee.toFixed(4)} π\n• Sisa Saldo      : ${remainingBal.toFixed(4)} π\n• TXID            : ${data.txid || data.paymentId}`
+            : `✅ Withdrawal Sent!\n• Net Sent          : ${netPayout.toFixed(4)} π\n• Fee Kept          : ${withdrawFee.toFixed(4)} π\n• Remaining Balance : ${remainingBal.toFixed(4)} π\n• TXID              : ${data.txid || data.paymentId}`
+        );
       } catch (err) {
-        alert(err.message || (isID ? 'Penarikan gagal' : 'Withdrawal failed'));
+        alert((isID ? 'Pemberitahuan penarikan: ' : 'Withdrawal notice: ') + err.message);
       }
     });
-
-    // Save permanent withdrawal record in Sub-Wallet History
-    const payoutRecord = {
-      id: 'WD-' + Date.now(),
-      uid: currentUser.uid,
-      username: currentUser.username,
-      to_wallet: data.toWallet || '',
-      gross_amount: grossBal,
-      fee_amount: withdrawFee,
-      net_amount: netPayout,
-      payment_id: data.paymentId || '',
-      txid: data.txid || '',
-      network: data.network || 'Pi Testnet',
-      created_at: new Date().toISOString()
-    };
-    const history = getLocalList(STORAGE_KEYS.WITHDRAW_HISTORY);
-    history.unshift(payoutRecord);
-    localStorage.setItem(STORAGE_KEYS.WITHDRAW_HISTORY, JSON.stringify(history));
-
-   // Reset Sub-Wallet balance, record net withdrawal fee profit (after 0.01 π blockchain gas), & update UI
-    localStorage.setItem(STORAGE_KEYS.SUB_WALLET, '0');
-    addDevNetProfit(Math.max(0, Number((withdrawFee - 0.01).toFixed(6))));
-    updateSubWalletDisplay();
-    
-    if (supabaseClient) {
-      await supabaseClient.from('users').update({ withdrawable_balance_pi: 0 }).eq('pi_uid', currentUser.uid);
-    }
-
-    playScannerBeep();
-    speakAccessible(`Net withdrawal of ${netPayout.toFixed(2)} Pi sent to your Pi Wallet.`);
-    alert(
-      `✅ Withdrawal Sent!\n` +
-      `• Net Sent : ${netPayout.toFixed(4)} π\n` +
-      `• Fee Kept : ${withdrawFee.toFixed(4)} π\n` +
-      `• TXID     : ${data.txid || data.paymentId}`
-    );
   } catch (err) {
-    alert('Withdrawal notice: ' + err.message);
+    alert((isID ? 'Pemberitahuan penarikan: ' : 'Withdrawal notice: ') + err.message);
   }
 }
 
